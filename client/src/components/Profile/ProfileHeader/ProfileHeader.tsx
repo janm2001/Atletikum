@@ -40,7 +40,7 @@ const ProfileHeader = ({ user }: ProfileHeaderProps) => {
             {user?.username}
           </Text>
           <Badge size="lg" variant="light" color="violet">
-            Škola pokreta
+            {t("nav.levelBadge", { level: user?.level ?? 1 })}
           </Badge>
         </Stack>
       </Stack>
