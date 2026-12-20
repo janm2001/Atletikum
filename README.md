@@ -4,6 +4,10 @@ Atletikum je gamificirana fitness aplikacija za praćenje treninga, napretka i e
 
 ---
 
+## Analitika i praćenje pogrešaka
+
+Upute za uključivanje Sentryja, PostHoga i Web Vitals mjerenja dostupne su u [vodiču za konfiguraciju](TELEMETRY.md).
+
 ## Tehnologije
 
 ### Frontend

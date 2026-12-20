@@ -106,7 +106,8 @@ app.use((req, res, next) => {
 sentry?.setupExpressErrorHandler(app, {
   shouldHandleError: (error) =>
     !["CastError", "ValidationError", "MulterError"].includes(error.name) &&
-    error.code !== 11000 && Number(error.statusCode ?? error.status ?? 500) >= 500,
+    error.code !== 11000 &&
+    Number(error.statusCode ?? error.status ?? 500) >= 500,
 });
 app.use(errorHandler);
 
@@ -121,7 +122,7 @@ const startServer = async () => {
   });
   console.log("MongoDB povezan!");
 
-  if (process.env.NODE_ENV !== 'test') {
+  if (process.env.NODE_ENV !== "test") {
     startStreakExpirationJob();
   }
 
@@ -139,6 +140,7 @@ if (require.main === module) {
         console.log(`${signal} primljen, gašenje servera...`);
         server.close(async () => {
           await mongoose.connection.close();
+          await sentry?.close(2000);
           console.log("Server ugašen.");
           process.exit(0);
         });
@@ -146,7 +148,9 @@ if (require.main === module) {
       process.on("SIGTERM", () => shutdown("SIGTERM"));
       process.on("SIGINT", () => shutdown("SIGINT"));
     })
-    .catch((error) => {
+    .catch(async (error) => {
+      sentry?.captureException(error);
+      await sentry?.close(2000);
       console.error("Greška pri pokretanju servera:", error);
       process.exit(1);
     });

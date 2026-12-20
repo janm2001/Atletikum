@@ -1,5 +1,5 @@
 import { Navigate, type RouteObject } from "react-router-dom";
-import { createAppRouter } from "./telemetry/sentry";
+import { createAppRouter, reportError } from "./telemetry/sentry";
 import { analyticsConfigured } from "./telemetry/analytics";
 import { observeNavigation } from "./telemetry/navigation";
 import PageMetrics from "./telemetry/PageMetrics";
@@ -22,6 +22,7 @@ const lazyRoute = (importFn: () => Promise<RouteModule>) =>
           error.message.includes("Importing a module script failed") ||
           error.message.includes("error loading dynamically imported module"))
       ) {
+        reportError(error);
         window.location.reload();
         return new Promise<never>(() => {});
       }

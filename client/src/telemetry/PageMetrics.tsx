@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { useIsFetching, useQueryClient, type Query } from "@tanstack/react-query";
-import { track, useConsent } from "./analytics";
+import { canMeasureSince, track, useConsent } from "./analytics";
 import { navigationStart } from "./navigation";
 import { pageName } from "./routes";
 
@@ -27,7 +27,7 @@ export default function PageMetrics() {
       track("page_viewed", { page });
     }
     const visit = view.current;
-    if (visit.ready || fetching) return;
+    if (visit.ready || fetching || !canMeasureSince(visit.start)) return;
 
     // Allow effects, chained queries and a paint before sampling. Background refetches
     // with cached data do not block the user. Cancel when a different route takes over.
@@ -36,7 +36,10 @@ export default function PageMetrics() {
         if (client.isFetching(initialQueries) || visit.ready) return;
         visit.ready = true;
         if (document.visibilityState === "hidden") return;
+        const failed = client.getQueryCache().findAll(initialQueries)
+          .some(query => query.state.status === "error");
         track("page_ready", {
+          outcome: failed ? "query_error" : "loaded",
           page,
           navigation: visit.start ? "navigation" : "initial",
           duration_ms: Math.round(performance.now() - visit.start),

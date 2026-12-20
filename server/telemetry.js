@@ -44,7 +44,12 @@ function scrubEvent(event) {
     // Mongoose, validation and network errors can embed documents or credentials.
     exception.value = exception.type || "Server error";
     delete exception.mechanism?.data;
-    for (const frame of exception.stacktrace?.frames ?? []) delete frame.vars;
+    for (const frame of exception.stacktrace?.frames ?? []) {
+      delete frame.vars;
+      delete frame.pre_context;
+      delete frame.context_line;
+      delete frame.post_context;
+    }
   }
   for (const span of event.spans ?? []) {
     span.description = span.op;
@@ -58,14 +63,17 @@ function initSentry() {
   if (!config) return;
   // Must run before importing Express, Mongoose or the application routes.
   const sentry = require("@sentry/node");
-  sentry.init({
+  const client = sentry.init({
     ...config,
     sendDefaultPii: false,
     maxBreadcrumbs: 0,
+    integrations: [sentry.httpIntegration({ maxRequestBodySize: "none" })],
     beforeSend: scrubEvent,
     beforeSendTransaction: scrubEvent,
     tracePropagationTargets: [],
   });
+  // Sentry also puts transaction names into envelope headers, outside beforeSend.
+  client?.on("beforeEnvelope", ([header]) => { delete header.trace?.transaction; });
   return sentry;
 }
 
