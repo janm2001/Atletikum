@@ -1,6 +1,6 @@
 import axios from "axios";
 import { resetAnalytics } from "@/telemetry/analytics";
-import { reportError } from "@/telemetry/sentry";
+import { reportApiFailure } from "@/telemetry/sentry";
 import { STORAGE_KEYS } from "../constants/storageKeys";
 import i18n from "../i18n";
 
@@ -34,7 +34,7 @@ apiClient.interceptors.response.use(
     (response) => response,
     (error) => {
         if (error.code !== "ERR_CANCELED" && (!error.response || error.response.status >= 500)) {
-            reportError(error);
+            reportApiFailure(error, error.config?.url, error.response?.status);
         }
         if (error.code === "ECONNABORTED" || error.code === "ERR_CANCELED") {
             return Promise.reject(new Error(i18n.t("errors.generic.timeout")));

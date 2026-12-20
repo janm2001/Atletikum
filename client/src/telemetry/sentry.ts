@@ -5,7 +5,14 @@ import {
 } from "react-router-dom";
 import { pageName } from "./routes";
 
-const enabled = Boolean(import.meta.env.VITE_SENTRY_DSN) && !import.meta.env.TEST;
+const api = (import.meta.env.VITE_API_BASE_URL?.trim() || "http://localhost:5001/api/v1").replace(/\/$/, "");
+const enabled = import.meta.env.VITE_SENTRY_DSN && !import.meta.env.TEST;
+
+// Preserve the resource for troubleshooting without sending ids or search terms.
+function apiResource(url: string) {
+  const relative = url.startsWith(api + "/") ? url.slice(api.length) : url;
+  return relative.match(/^\/(auth|users|workouts|workout-logs|exercises|articles|quiz|achievements|leaderboard|recommendations|challenges|admin|weekly-plan|analytics-events)(?:[/?]|$)/)?.[1];
+}
 
 export function scrubBrowserEvent<T extends Sentry.Event>(event: T): T {
   event.transaction = pageName(event.transaction || location.pathname);
@@ -30,21 +37,24 @@ export function scrubBrowserEvent<T extends Sentry.Event>(event: T): T {
   }
   for (const span of event.spans ?? []) {
     // DOM selectors, resource URLs and request parameters can all contain user data.
-    span.description = span.op;
-    span.data = {};
+    const url = span.data?.url ?? span.data?.["http.url"];
+    const resource = typeof url === "string" && url.startsWith(api + "/") && apiResource(url);
+    const status = span.data?.["http.response.status_code"];
+    span.description = resource ? "API /" + resource : span.op;
+    span.data = typeof status === "number" ? { "http.response.status_code": status } : {};
   }
   return event;
 }
 
 function instrumentRouter() {
-  const api = import.meta.env.VITE_API_BASE_URL?.trim() || "http://localhost:5001/api/v1";
+  const escapedApi = api.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const rate = Number(import.meta.env.VITE_SENTRY_TRACES_SAMPLE_RATE?.trim() || "0.1");
-  Sentry.init({
+  const client = Sentry.init({
     dsn: import.meta.env.VITE_SENTRY_DSN,
     environment: import.meta.env.VITE_SENTRY_ENVIRONMENT || import.meta.env.MODE,
     release: import.meta.env.VITE_SENTRY_RELEASE || undefined,
     tracesSampleRate: rate >= 0 && rate <= 1 ? rate : 0.1,
-    tracePropagationTargets: [new RegExp("^" + api.replace(/\/$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:/|$)")],
+    tracePropagationTargets: [new RegExp("^" + escapedApi + "(?:/|$)")],
     sendDefaultPii: false,
     maxBreadcrumbs: 0,
     beforeSend: scrubBrowserEvent,
@@ -55,10 +65,22 @@ function instrumentRouter() {
       }),
     ],
   });
+  // Headers and outbound baggage are independent of beforeSend's event body.
+  client?.on("createDsc", context => { delete context.transaction; });
+  client?.on("beforeEnvelope", ([{ trace }]) => {
+    if (trace && typeof trace === "object" && "transaction" in trace) delete trace.transaction;
+  });
   return Sentry.wrapCreateBrowserRouter(createBrowserRouter);
 }
 
 export const createAppRouter = enabled ? instrumentRouter() : createBrowserRouter;
+
+export function reportApiFailure(error: unknown, url?: string, status?: number) {
+  if (!enabled) return;
+  Sentry.captureException(error, {
+    tags: { resource: apiResource(url ?? "") || "unknown", status: status ?? "network" },
+  });
+}
 
 export function reportError(error: unknown) {
   if (enabled) Sentry.captureException(error);

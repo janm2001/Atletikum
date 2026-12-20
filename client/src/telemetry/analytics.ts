@@ -4,7 +4,7 @@ import { entryPage, pageName } from "./routes";
 
 const key = import.meta.env.VITE_POSTHOG_KEY?.trim();
 const preference = "atletikum_analytics";
-export const analyticsConfigured = Boolean(key);
+export const analyticsConfigured = !!key;
 type Consent = "accepted" | "declined" | null;
 
 function readConsent(): Consent {
@@ -18,6 +18,10 @@ function readConsent(): Consent {
 }
 
 let consent = readConsent();
+let acceptedSince = consent === "accepted" ? 0 : Infinity;
+export function canMeasureSince(start: number) {
+  return start >= acceptedSince;
+}
 const listeners = new Set<() => void>();
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -38,7 +42,7 @@ type ProductEvent = typeof events[number];
 const allowedProperties = new Set([
   "token", "distinct_id", "$device_id", "$session_id", "$window_id", "$lib", "$lib_version",
   "$browser", "$os", "$device_type", "$process_person_profile", "$geoip_disable",
-  "page", "environment", "duration_ms", "navigation", "metric", "value", "rating", "tab",
+  "page", "environment", "duration_ms", "navigation", "outcome", "metric", "value", "rating", "tab",
 ]);
 
 export function filterCapture(event: CaptureResult): CaptureResult | null {
@@ -55,6 +59,10 @@ let loading: Promise<PostHog | undefined> | undefined;
 function loadClient() {
   loading ??= import("posthog-js/dist/module.slim.no-external").then(({ default: posthog }) => {
     if (consent !== "accepted") return;
+    if (client) {
+      client.opt_in_capturing();
+      return client;
+    }
     posthog.init(key, {
       api_host: import.meta.env.VITE_POSTHOG_HOST?.trim() || "https://eu.i.posthog.com",
       persistence: "localStorage",
@@ -90,16 +98,21 @@ export function track(event: ProductEvent, properties: Record<string, string | n
 }
 
 export function resetAnalytics() {
-  client?.reset(true);
+  if (consent !== "accepted") return;
+  try {
+    client?.reset(true);
+  } catch { /* Logging out must still work when storage is unavailable. */ }
 }
 
 function updateConsent(value: Consent) {
   if (value === consent) return;
   consent = value;
+  acceptedSince = value === "accepted" ? performance.now() : Infinity;
   if (value !== "accepted") {
-    client?.opt_out_capturing();
+    try {
+      client?.opt_out_capturing();
+    } catch { /* The local consent gate still blocks all captures. */ }
     loading = undefined;
-    client = undefined;
   }
   listeners.forEach(listener => listener());
 }
