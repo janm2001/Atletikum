@@ -1,3 +1,5 @@
+import type { UserListParams } from "@/types/User/adminUser";
+
 export const keys = {
     exercises: {
         all: ['exercises'] as const,
@@ -49,7 +51,12 @@ export const keys = {
         all: ['challenges'] as const,
         weekly: () => [...keys.challenges.all, 'weekly'] as const,
         history: (params?: Record<string, unknown>) => [...keys.challenges.all, 'history', params] as const,
-        leaderboard: (params?: Record<string, unknown>) => [...keys.challenges.all, 'leaderboard', params] as const,
+        leaderboards: () => [...keys.challenges.all, 'leaderboard'] as const,
+        leaderboard: (params?: Record<string, unknown>) => [...keys.challenges.leaderboards(), params] as const,
+    },
+    adminUsers: {
+        all: ['admin-users'] as const,
+        list: (params: UserListParams) => [...keys.adminUsers.all, params] as const,
     },
     adminChallenges: {
         all: ['admin-challenges'] as const,
