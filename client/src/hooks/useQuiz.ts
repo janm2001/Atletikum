@@ -1,3 +1,4 @@
+import { track } from "@/telemetry/analytics";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   addArticleToQuizCompletions,
@@ -36,6 +37,8 @@ export const useSubmitQuiz = () => {
   >({
     mutationFn: submitQuiz,
     onSuccess: async (result, variables) => {
+      track("quiz_completed");
+      if (result.data.newAchievements?.length) track("achievement_unlocked");
       queryClient.setQueryData<QuizStatus | undefined>(
         keys.quiz.status(variables.articleId),
         () => syncQuizStatusAfterSubmission(result.data),

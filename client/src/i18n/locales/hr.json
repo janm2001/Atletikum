@@ -230,6 +230,13 @@
     }
   },
 
+  "analytics": {
+    "title": "Analitika korištenja",
+    "description": "Uz tvoju dozvolu PostHog pamti nasumični identifikator u ovom pregledniku i bilježi posjećene stranice, vrijeme učitavanja i korištenje značajki poput treninga i kvizova. Ne šaljemo sadržaj obrazaca ni rezultate treninga. Odabir možeš promijeniti u Postavkama.",
+    "accept": "Dopusti",
+    "decline": "Odbij"
+  },
+
   "settings": {
     "title": "Postavke",
     "backToProfile": "Natrag na profil"

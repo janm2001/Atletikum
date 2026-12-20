@@ -1,3 +1,7 @@
+require("dotenv").config();
+const { apiRoute, initSentry } = require("./telemetry");
+const sentry = initSentry();
+
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
@@ -36,11 +40,10 @@ const {
 
 const path = require("path");
 
-require("dotenv").config();
-
 const app = express();
 
-app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
+morgan.token("route", (req) => apiRoute(req.originalUrl));
+app.use(morgan(":method :route :status :response-time ms"));
 
 const trustProxy = getTrustProxy();
 if (trustProxy !== false) {
@@ -100,6 +103,11 @@ app.use((req, res, next) => {
   next(new AppError(`Cannot ${req.method} ${req.originalUrl}`, 404));
 });
 
+sentry?.setupExpressErrorHandler(app, {
+  shouldHandleError: (error) =>
+    !["CastError", "ValidationError", "MulterError"].includes(error.name) &&
+    error.code !== 11000 && Number(error.statusCode ?? error.status ?? 500) >= 500,
+});
 app.use(errorHandler);
 
 const startServer = async () => {
@@ -151,7 +159,11 @@ process.on("unhandledRejection", (reason, promise) => {
 
 process.on("uncaughtException", (error) => {
   console.error("Uncaught Exception:", error);
-  process.exit(1);
+  if (sentry) {
+    void sentry.close(2000).finally(() => process.exit(1));
+  } else {
+    process.exit(1);
+  }
 });
 
 module.exports = {

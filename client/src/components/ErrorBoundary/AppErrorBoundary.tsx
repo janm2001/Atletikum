@@ -1,3 +1,4 @@
+import { reportError } from "@/telemetry/sentry";
 import { Button, Container, Group, Text, Title } from "@mantine/core";
 import { Component, Fragment, type ErrorInfo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -48,6 +49,7 @@ class AppErrorBoundary extends Component<
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    reportError(error);
     if (import.meta.env.DEV) {
       console.error("Unhandled UI error:", error, errorInfo);
     }

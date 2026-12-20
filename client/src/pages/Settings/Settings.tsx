@@ -1,3 +1,4 @@
+import AnalyticsConsent from "@/components/AnalyticsConsent";
 import { Button, Card, Container, Stack, Text, Title } from "@mantine/core";
 import { IconArrowLeft } from "@tabler/icons-react";
 import { useNavigate } from "react-router-dom";
@@ -51,6 +52,7 @@ const Settings = () => {
             </Button>
           </Stack>
         </Card>
+        <AnalyticsConsent settings />
       </Stack>
     </Container>
   );

@@ -1,3 +1,4 @@
+import { resetAnalytics } from "@/telemetry/analytics";
 import { useState, useEffect, type ReactNode } from "react";
 import type { User } from "../types/User/user";
 import { UserContext } from "./UserContextCreate";
@@ -57,6 +58,7 @@ export const UserProvider = ({ children }: UserProviderProps) => {
   };
 
   const logout = () => {
+    resetAnalytics();
     setAuthState({ user: null, token: null });
     localStorage.removeItem(STORAGE_KEYS.TOKEN);
     localStorage.removeItem(STORAGE_KEYS.USER);

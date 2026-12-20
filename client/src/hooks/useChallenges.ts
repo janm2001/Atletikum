@@ -1,3 +1,4 @@
+import { track } from "@/telemetry/analytics";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
     getWeeklyChallenges,
@@ -33,6 +34,7 @@ export const useClaimChallengeReward = () => {
     return useMutation({
         mutationFn: claimChallengeReward,
         onSuccess: async (data) => {
+            track("challenge_reward_claimed");
             await invalidateQueryKeys(queryClient, [
                 { queryKey: keys.challenges.weekly() },
                 { queryKey: keys.gamification.status() },

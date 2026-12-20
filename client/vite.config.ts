@@ -1,10 +1,21 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { fileURLToPath, URL } from "node:url";
 
-// https://vite.dev/config/
+// Only CI with all three private build variables should upload source maps.
+const uploadMaps = Boolean(
+  process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG && process.env.SENTRY_PROJECT,
+);
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    uploadMaps && sentryVitePlugin({
+      telemetry: false,
+      sourcemaps: { delete: true },
+    }),
+  ],
+  build: { sourcemap: uploadMaps ? "hidden" : false },
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
