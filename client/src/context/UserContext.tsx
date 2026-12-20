@@ -3,6 +3,8 @@ import type { User } from "../types/User/user";
 import { UserContext } from "./UserContextCreate";
 import { queryClient } from "../lib/queryClient";
 import { STORAGE_KEYS } from "../constants/storageKeys";
+import { apiClient } from "../utils/apiService";
+import { keys } from "../lib/query-keys";
 import { getMe } from "../api/users";
 
 interface UserProviderProps {
@@ -67,22 +69,45 @@ export const UserProvider = ({ children }: UserProviderProps) => {
     }
 
     let active = true;
-
-    getMe()
-      .then((freshUser) => {
-        if (!active) {
-          return;
+    let refreshing = false;
+    const refresh = async (initial = false) => {
+      if (!active || refreshing) return;
+      refreshing = true;
+      try {
+        const freshUser = await getMe();
+        if (!active || localStorage.getItem(STORAGE_KEYS.TOKEN) !== authState.token) return;
+        updateUser(freshUser);
+        if (freshUser.role !== "admin") {
+          queryClient.removeQueries({ queryKey: keys.adminUsers.all });
         }
+      } catch {
+        // Keep the existing startup check. The API interceptor handles later 401s.
+        if (initial && active && localStorage.getItem(STORAGE_KEYS.TOKEN) === authState.token) {
+          logout();
+        }
+      } finally {
+        refreshing = false;
+      }
+    };
 
-        setAuthState((prev) => ({ ...prev, user: freshUser }));
-        localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(freshUser));
-      })
-      .catch(() => {
-        logout();
-      });
+    const interceptor = apiClient.interceptors.response.use(undefined, (error) => {
+      if (error.response?.status === 403 && error.config?.url !== "/users/me") {
+        void refresh();
+      }
+      return Promise.reject(error);
+    });
+    const onReturn = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    void refresh(true);
+    window.addEventListener("focus", onReturn);
+    document.addEventListener("visibilitychange", onReturn);
 
     return () => {
       active = false;
+      apiClient.interceptors.response.eject(interceptor);
+      window.removeEventListener("focus", onReturn);
+      document.removeEventListener("visibilitychange", onReturn);
     };
   }, [authState.token]);
 
