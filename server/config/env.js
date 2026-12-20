@@ -19,6 +19,21 @@ const getRequiredEnv = (name) => {
   return value;
 };
 
+const getSentryConfig = () => {
+  const dsn = getTrimmedEnvValue("SENTRY_DSN");
+  if (!dsn || getNodeEnv() === "test") return null;
+  const rate = Number(getTrimmedEnvValue("SENTRY_TRACES_SAMPLE_RATE") || "0.1");
+  if (!Number.isFinite(rate) || rate < 0 || rate > 1) {
+    throw new Error("SENTRY_TRACES_SAMPLE_RATE must be between 0 and 1.");
+  }
+  return {
+    dsn,
+    environment: getTrimmedEnvValue("SENTRY_ENVIRONMENT") || getNodeEnv(),
+    release: getTrimmedEnvValue("SENTRY_RELEASE") || undefined,
+    tracesSampleRate: rate,
+  };
+};
+
 const getJwtSecret = () => getRequiredEnv("JWT_SECRET");
 
 const getMongoUri = () => getRequiredEnv("MONGO_URI");
@@ -147,6 +162,7 @@ module.exports = {
   getNodeEnv,
   getPort,
   getResendApiKey,
+  getSentryConfig,
   getTrustProxy,
   isCloudinaryStorageEnabled,
   validateServerEnvironment,

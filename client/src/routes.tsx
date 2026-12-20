@@ -1,4 +1,8 @@
-import { createBrowserRouter, Navigate } from "react-router-dom";
+import { Navigate, type RouteObject } from "react-router-dom";
+import { createAppRouter } from "./telemetry/sentry";
+import { analyticsConfigured } from "./telemetry/analytics";
+import { observeNavigation } from "./telemetry/navigation";
+import PageMetrics from "./telemetry/PageMetrics";
 import { ProtectedRoute } from "./components/ProtectedRoute/ProtectedRoute.tsx";
 import { AdminRoute } from "./components/ProtectedRoute/AdminRoute.tsx";
 import RootLayout from "./components/layout/RootLayout.tsx";
@@ -25,7 +29,7 @@ const lazyRoute = (importFn: () => Promise<RouteModule>) =>
     }
   };
 
-export const router = createBrowserRouter([
+const routes: RouteObject[] = [
   {
     path: "login",
     lazy: lazyRoute(() => import("./pages/Login/Login.tsx")),
@@ -119,4 +123,9 @@ export const router = createBrowserRouter([
     path: "*",
     lazy: lazyRoute(() => import("./pages/NotFound/NotFoundPage.tsx")),
   },
-]);
+];
+
+export const router = createAppRouter(
+  analyticsConfigured ? [{ element: <PageMetrics />, children: routes }] : routes,
+);
+if (analyticsConfigured) observeNavigation(router);

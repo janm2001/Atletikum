@@ -25,6 +25,7 @@
   },
   "type": "commonjs",
   "dependencies": {
+    "@sentry/node": "^10.78.2",
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.9.0",
     "compression": "^1.8.1",

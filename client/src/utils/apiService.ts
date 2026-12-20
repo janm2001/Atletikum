@@ -1,4 +1,6 @@
 import axios from "axios";
+import { resetAnalytics } from "@/telemetry/analytics";
+import { reportError } from "@/telemetry/sentry";
 import { STORAGE_KEYS } from "../constants/storageKeys";
 import i18n from "../i18n";
 
@@ -31,12 +33,16 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
     (response) => response,
     (error) => {
+        if (error.code !== "ERR_CANCELED" && (!error.response || error.response.status >= 500)) {
+            reportError(error);
+        }
         if (error.code === "ECONNABORTED" || error.code === "ERR_CANCELED") {
             return Promise.reject(new Error(i18n.t("errors.generic.timeout")));
         }
         if (error.response?.status === 401) {
             const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
             if (token) {
+                resetAnalytics();
                 localStorage.removeItem(STORAGE_KEYS.TOKEN);
                 localStorage.removeItem(STORAGE_KEYS.USER);
                 window.location.href = "/login";

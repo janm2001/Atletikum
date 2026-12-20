@@ -1,3 +1,4 @@
+import { track } from "@/telemetry/analytics";
 import { useEffect } from "react";
 import { Container, SegmentedControl, Stack, useMatches } from "@mantine/core";
 import { useLocation, useSearchParams } from "react-router-dom";
@@ -45,6 +46,7 @@ const TrainingLogs = () => {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleTabChange = (value: string) => {
+    if (isValidTab(value)) track("training_tab_selected", { tab: value });
     setSearchParams({ tab: value }, { replace: true });
   };
 

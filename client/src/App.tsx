@@ -1,4 +1,6 @@
 import "./App.css";
+import AnalyticsConsent from "./components/AnalyticsConsent";
+import { reportError } from "./telemetry/sentry";
 import "@mantine/core/styles.css";
 import "@mantine/charts/styles.css";
 import "@mantine/tiptap/styles.css";
@@ -23,11 +25,12 @@ function App() {
       cssVariablesResolver={appCssVariablesResolver}
     >
       <Notifications position="top-right" />
+      <AnalyticsConsent />
       <UserProvider>
         <QueryClientProvider client={queryClient}>
           <AppErrorBoundary>
             <Suspense fallback={<SpinnerComponent />}>
-              <RouterProvider router={router} />
+              <RouterProvider router={router} onError={reportError} />
             </Suspense>
           </AppErrorBoundary>
         </QueryClientProvider>

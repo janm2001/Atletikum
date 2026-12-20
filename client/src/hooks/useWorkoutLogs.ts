@@ -1,3 +1,4 @@
+import { track } from "@/telemetry/analytics";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     type CreateWorkoutLogParams,
@@ -40,7 +41,10 @@ export function useCreateWorkoutLog() {
 
     return useMutation<CreateWorkoutLogResult, Error, CreateWorkoutLogParams>({
         mutationFn: createWorkoutLog,
-        onSuccess: async ({ workoutLog }) => {
+        onError: () => track("workout_save_failed"),
+        onSuccess: async ({ workoutLog, newAchievements }) => {
+            track("workout_completed");
+            if (newAchievements?.length) track("achievement_unlocked");
             await invalidateQueryKeys(queryClient, [
                 { queryKey: keys.workoutLogs.list() },
                 { queryKey: keys.challenges.weekly() },

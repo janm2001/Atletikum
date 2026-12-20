@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { track } from "@/telemetry/analytics";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Stack } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
@@ -124,6 +125,13 @@ const TrackWorkoutPageContent = ({
     startFresh,
   ]);
 
+  const trackedStart = useRef(false);
+  useEffect(() => {
+    if (!draftSource || trackedStart.current) return;
+    trackedStart.current = true;
+    track(draftSource === "restored" ? "workout_resumed" : "workout_started");
+  }, [draftSource]);
+
   // beforeunload: fire abandoned analytics event
   useEffect(() => {
     const handleBeforeUnload = () => {
@@ -212,6 +220,7 @@ const TrackWorkoutPageContent = ({
         completedExerciseCount={completedExerciseCount}
         exerciseById={exerciseById}
         onExerciseSelect={(exerciseId, exerciseIndex) => {
+          track("exercise_viewed");
           setSelectedExerciseId(exerciseId);
           onGoToExercise(exerciseIndex);
         }}
