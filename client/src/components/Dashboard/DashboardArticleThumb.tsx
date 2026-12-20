@@ -28,6 +28,7 @@ export const ArticleThumb = ({ article, onNavigate }: ArticleThumbProps) => {
         {article.coverImage ? (
           <Box
             component="img"
+            loading="lazy"
             src={article.coverImage}
             alt={article.title}
             className={classes.image}

@@ -1,11 +1,11 @@
-import { Card, SimpleGrid, Text } from "@mantine/core";
+import { Card, SimpleGrid, Skeleton, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import type { ArticleSummary } from "@/types/Article/article";
 import { ArticleThumb } from "./DashboardArticleThumb";
 import classes from "./DashboardRecommendedContent.module.css";
 
 interface DashboardRecommendedContentProps {
-  articles: ArticleSummary[];
+  articles: ArticleSummary[] | undefined;
   onNavigate: (id: string) => void;
 }
 
@@ -15,7 +15,7 @@ const DashboardRecommendedContent = ({
 }: DashboardRecommendedContentProps) => {
   const { t } = useTranslation();
 
-  if (!articles?.length) return null;
+  if (articles?.length === 0) return null;
 
   return (
     <Card p="md" className={classes.card}>
@@ -23,8 +23,14 @@ const DashboardRecommendedContent = ({
         {t("dashboard.recommendedContent.title")}
       </Text>
 
-      <SimpleGrid cols={articles.length === 1 ? { base: 1 } : { base: 1, xs: 2 }} spacing={10}>
-        {articles.slice(0, 2).map((article) => (
+      <SimpleGrid cols={articles?.length === 1 ? { base: 1 } : { base: 1, xs: 2 }} spacing={10}>
+        {!articles && [0, 1].map((index) => (
+          <Skeleton key={index} radius="md">
+            <div style={{ aspectRatio: "16 / 9" }} />
+            <div style={{ height: 128 }} />
+          </Skeleton>
+        ))}
+        {articles?.slice(0, 2).map((article) => (
           <ArticleThumb
             key={article._id}
             article={article}

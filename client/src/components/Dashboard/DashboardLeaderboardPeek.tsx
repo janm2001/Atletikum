@@ -2,6 +2,7 @@ import {
   Avatar,
   Card,
   Group,
+  Skeleton,
   Stack,
   Text,
   ThemeIcon,
@@ -12,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { useLeaderboard } from "@/hooks/useLeaderboard";
 import { useUser } from "@/hooks/useUser";
 import { colors } from "@/styles/colors";
+import DashboardQueryError from "./DashboardQueryError";
 import classes from "./DashboardLeaderboardPeek.module.css";
 
 const rankVisuals = [
@@ -54,12 +56,15 @@ const DashboardLeaderboardPeek = () => {
   const { t } = useTranslation();
   const computedColorScheme = useComputedColorScheme("dark");
   const isDark = computedColorScheme === "dark";
-  const { data: leaderboardData } = useLeaderboard();
+  const { data, isLoadingError, refetch } = useLeaderboard();
   const { user } = useUser();
 
-  if (!leaderboardData?.leaderboard?.length) return null;
+  if (isLoadingError) {
+    return <DashboardQueryError section="leaderboard" retry={refetch} />;
+  }
+  if (data && !data.leaderboard.length) return null;
 
-  const top3 = leaderboardData.leaderboard.slice(0, 3);
+  const top3 = data?.leaderboard.slice(0, 3);
 
   return (
     <Card p="md" className={classes.card}>
@@ -68,7 +73,10 @@ const DashboardLeaderboardPeek = () => {
       </Text>
 
       <Stack gap={8}>
-        {top3.map((entry, index) => {
+        {!top3 && rankVisuals.map((_, index) => (
+          <Skeleton key={index} height={50} radius="md" />
+        ))}
+        {top3?.map((entry, index) => {
           const isCurrentUser = user?._id === entry._id;
           const rankVisual = rankVisuals[index] ?? fallbackRankVisual;
           const RankIcon = rankVisual.icon;

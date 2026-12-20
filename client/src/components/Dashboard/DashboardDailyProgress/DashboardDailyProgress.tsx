@@ -1,14 +1,16 @@
-import { Center, Group, Text, RingProgress } from "@mantine/core";
+import { Center, Group, Text, RingProgress, Skeleton } from "@mantine/core";
 import { IconBarbell } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useDailyProgress } from "@/hooks/useDailyProgress";
+import DashboardQueryError from "../DashboardQueryError";
 import classes from "./DashboardDailyProgress.module.css";
 
 export const DashboardDailyProgress = () => {
   const { t } = useTranslation();
-  const { data } = useDailyProgress();
+  const { data, isPending, refetch } = useDailyProgress();
 
-  if (!data) return null;
+  if (isPending) return <Skeleton height={70} radius="md" />;
+  if (!data) return <DashboardQueryError section="dailyProgress" retry={refetch} />;
 
   const percentage = (data.completed / data.limit) * 100;
 

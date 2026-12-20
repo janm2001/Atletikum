@@ -177,7 +177,13 @@
     },
     "errors": {
       "articles": "Greška pri učitavanju članaka.",
-      "workouts": "Greška pri učitavanju treninga."
+      "workouts": "Greška pri učitavanju treninga.",
+      "weeklyGoal": "Greška pri učitavanju tjednog cilja.",
+      "challenges": "Greška pri učitavanju izazova.",
+      "weeklyPlan": "Greška pri učitavanju tjednog plana.",
+      "dailyProgress": "Greška pri učitavanju dnevnog napretka.",
+      "leaderboard": "Greška pri učitavanju ljestvice.",
+      "retry": "Pokušaj ponovno"
     },
     "exercises": {
       "title": "Atletske vježbe",
