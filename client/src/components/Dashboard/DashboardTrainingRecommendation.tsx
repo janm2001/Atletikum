@@ -64,6 +64,7 @@ const DashboardTrainingRecommendation = ({
       {heroImage ? (
         <Box
           component="img"
+          fetchPriority="high"
           src={heroImage}
           alt=""
           className={classes.heroImage}

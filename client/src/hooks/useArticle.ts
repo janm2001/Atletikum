@@ -79,7 +79,12 @@ const syncArticleBookmarkState = (
   );
 };
 
-export const useArticles = (options?: { tags?: string[]; savedOnly?: boolean; q?: string }) => {
+export const useArticles = (options?: {
+  tags?: string[];
+  savedOnly?: boolean;
+  q?: string;
+  enabled?: boolean;
+}) => {
   const tags = options?.tags;
   const savedOnly = options?.savedOnly ?? false;
   const q = options?.q?.trim() ?? "";
@@ -94,6 +99,7 @@ export const useArticles = (options?: { tags?: string[]; savedOnly?: boolean; q?
 
   return useQuery({
     queryKey: effectiveKey,
+    enabled: options?.enabled ?? true,
     queryFn: () => getArticles({ tags, savedOnly, q: q || undefined }),
   });
 };

@@ -3,6 +3,7 @@ import {
   Card,
   Group,
   Progress,
+  Skeleton,
   Stack,
   Text,
   ThemeIcon,
@@ -10,44 +11,21 @@ import {
 } from "@mantine/core";
 import { IconTarget } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import type { RecommendationInsight } from "@/hooks/useRecommendations";
-import type { WeeklyChallenge } from "@/types/Challenge/challenge";
+import type { useWeeklyRecommendations } from "@/hooks/useRecommendations";
+import { useWeeklyChallenges } from "@/hooks/useChallenges";
+import DashboardQueryError from "./DashboardQueryError";
 import { ChallengeRow } from "./DashboardChallengeRow";
 import classes from "./DashboardQuestsCard.module.css";
 
 interface DashboardQuestsCardProps {
-  insight: RecommendationInsight | undefined;
-  weeklyChallenges: WeeklyChallenge[] | undefined;
+  recommendations: ReturnType<typeof useWeeklyRecommendations>;
 }
 
-const DashboardQuestsCard = ({
-  insight,
-  weeklyChallenges,
-}: DashboardQuestsCardProps) => {
+const DashboardQuestsCard = ({ recommendations }: DashboardQuestsCardProps) => {
   const { t } = useTranslation();
-
-  const hasGoal = !!insight;
-  const hasChallenges = !!(weeklyChallenges && weeklyChallenges.length > 0);
-
-  if (!hasGoal && !hasChallenges) {
-    return (
-      <Card withBorder radius="md" shadow="sm" p="md">
-        <Title
-          order={5}
-          tt="uppercase"
-          fw={700}
-          mb="md"
-          size="xs"
-          c="var(--app-text-muted)"
-        >
-          {t("dashboard.quests.title")}
-        </Title>
-        <Text c="var(--app-text-muted)" size="sm">
-          {t("dashboard.weeklyChallenges.completed")}
-        </Text>
-      </Card>
-    );
-  }
+  const challenges = useWeeklyChallenges();
+  const insight = recommendations.data?.insight;
+  const weeklyChallenges = challenges.data;
 
   const completed = Math.max(0, insight?.completedThisWeek ?? 0);
   const weeklyTarget = Math.max(0, insight?.weeklyTarget ?? 0);
@@ -71,7 +49,11 @@ const DashboardQuestsCard = ({
       </Title>
 
       <Stack gap="sm">
-        {hasGoal && (
+        {recommendations.isPending && <Skeleton height={92} radius="md" />}
+        {recommendations.isLoadingError && (
+          <DashboardQueryError section="weeklyGoal" retry={recommendations.refetch} />
+        )}
+        {insight && (
           <Card
             withBorder
             radius="md"
@@ -117,12 +99,27 @@ const DashboardQuestsCard = ({
           </Card>
         )}
 
-        {hasChallenges && (
+        {challenges.isLoadingError && (
+          <DashboardQueryError section="challenges" retry={challenges.refetch} />
+        )}
+        {challenges.isPending && (
           <Stack gap="lg">
-            {weeklyChallenges!.map((challenge) => (
+            {[0, 1, 2].map((index) => (
+              <Skeleton key={index} height={90} radius="md" />
+            ))}
+          </Stack>
+        )}
+        {weeklyChallenges && weeklyChallenges.length > 0 && (
+          <Stack gap="lg">
+            {weeklyChallenges.map((challenge) => (
               <ChallengeRow key={challenge._id} challenge={challenge} />
             ))}
           </Stack>
+        )}
+        {recommendations.isSuccess && !insight && weeklyChallenges?.length === 0 && (
+          <Text c="var(--app-text-muted)" size="sm">
+            {t("dashboard.weeklyChallenges.completed")}
+          </Text>
         )}
       </Stack>
     </Card>

@@ -6,6 +6,7 @@ import {
   Stack,
   Badge,
   SimpleGrid,
+  Skeleton,
   ThemeIcon,
   Tooltip,
 } from "@mantine/core";
@@ -16,15 +17,17 @@ import {
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useWeeklyPlan } from "@/hooks/useWeeklyPlan";
+import DashboardQueryError from "../DashboardQueryError";
 import classes from "./DashboardWeeklyPlan.module.css";
 
 const DAY_LABEL_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
 export const DashboardWeeklyPlan = () => {
   const { t } = useTranslation();
-  const { data: plan } = useWeeklyPlan();
+  const { data: plan, isPending, refetch } = useWeeklyPlan();
 
-  if (!plan) return null;
+  if (isPending) return <Skeleton height={148} radius="md" />;
+  if (!plan) return <DashboardQueryError section="weeklyPlan" retry={refetch} />;
 
   return (
     <Card className={classes.card} padding="md" radius="md" withBorder>

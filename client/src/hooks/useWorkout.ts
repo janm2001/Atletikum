@@ -15,9 +15,13 @@ import { keys } from '../lib/query-keys';
 import type { Workout } from '@/types/Workout/workout';
 import type { WorkoutScope } from '@/types/Workout/workoutApi';
 
-export function useWorkouts(scope: WorkoutScope = 'available') {
+export function useWorkouts(
+    scope: WorkoutScope = 'available',
+    options?: { enabled?: boolean },
+) {
     return useQuery<Workout[], Error>({
         queryKey: keys.workouts.list(scope),
+        enabled: options?.enabled ?? true,
         queryFn: () => getWorkouts(scope),
     });
 }
