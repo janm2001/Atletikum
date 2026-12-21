@@ -1,3 +1,7 @@
+jest.mock("../services/weeklyPlanService", () => ({
+  markDayComplete: jest.fn().mockResolvedValue({}),
+}));
+
 jest.mock("../models/WorkoutLog", () => ({
   WorkoutLog: {
     find: jest.fn(),
@@ -221,6 +225,7 @@ describe("workoutLogService", () => {
   it("returns existing log for same idempotency key", async () => {
     const existingLog = {
       _id: "existing-log",
+      workoutId: "workout-1",
       totalXpGained: 35,
       completedExercises: [{ exerciseId: "exercise-1", isPersonalBest: true }],
     };
@@ -249,7 +254,7 @@ describe("workoutLogService", () => {
 
     expect(result).toEqual({
       workoutLog: existingLog,
-      user: null,
+      user: expect.objectContaining({ _id: "user-1", level: 3 }),
       newAchievements: [],
       totalXpGained: 35,
       personalBests: [{ exerciseId: "exercise-1", isPersonalBest: true }],

@@ -18,6 +18,7 @@ exports.markDayComplete = asyncHandler(async (req, res) => {
 
   await weeklyPlanService.markDayComplete({
     userId: req.userId,
+    user: req.user,
     day: Number(day),
   });
 

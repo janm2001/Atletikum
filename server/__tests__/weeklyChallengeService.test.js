@@ -10,6 +10,7 @@ jest.mock("../models/WeeklyChallenge", () => {
 
 jest.mock("../models/UserChallengeProgress", () => {
   const UserChallengeProgress = {
+    exists: jest.fn(),
     find: jest.fn(),
     findOne: jest.fn(),
     findOneAndUpdate: jest.fn(),
@@ -252,6 +253,31 @@ describe("getUserChallengeStatus", () => {
 describe("updateChallengeProgress", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it("writes both the workout increment and completion in the log transaction", async () => {
+    WeeklyChallenge.find.mockReturnValue(makeLeanQuery(makeChallenges()));
+    const session = { id: "workout" };
+    UserChallengeProgress.exists.mockReturnValue({ session: jest.fn().mockResolvedValue(null) });
+    UserChallengeProgress.findOneAndUpdate
+      .mockResolvedValueOnce({ _id: "p", currentCount: 2, completed: false })
+      .mockResolvedValueOnce({ _id: "p", completed: true });
+
+    await updateChallengeProgress({ userId: "user-1", type: "workout", session });
+    expect(UserChallengeProgress.findOneAndUpdate).toHaveBeenCalledTimes(2);
+    for (const [, , options] of UserChallengeProgress.findOneAndUpdate.mock.calls) {
+      expect(options.session).toBe(session);
+    }
+  });
+
+  it("skips completed challenges without attempting a duplicate upsert in a transaction", async () => {
+    WeeklyChallenge.find.mockReturnValue(makeLeanQuery(makeChallenges()));
+    const query = { session: jest.fn().mockResolvedValue({ _id: "done" }) };
+    UserChallengeProgress.exists.mockReturnValue(query);
+    const session = { id: "workout" };
+    await updateChallengeProgress({ userId: "user-1", type: "workout", session });
+    expect(query.session).toHaveBeenCalledWith(session);
+    expect(UserChallengeProgress.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it("increments currentCount when challenge is not yet complete", async () => {

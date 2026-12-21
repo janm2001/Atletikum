@@ -2,6 +2,7 @@ import { Button, Card, Group, Stack, Text, Title } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
 type DraftPromptProps = {
+  interrupted: boolean;
   isSubmitting: boolean;
   hasRepeatOption: boolean;
   onResume: () => void;
@@ -11,6 +12,7 @@ type DraftPromptProps = {
 };
 
 const DraftPrompt = ({
+  interrupted,
   isSubmitting,
   hasRepeatOption,
   onResume,
@@ -20,15 +22,17 @@ const DraftPrompt = ({
 }: DraftPromptProps) => {
   const { t } = useTranslation();
 
-  if (isSubmitting) {
+  if (interrupted) {
     return (
       <Card withBorder radius="md" p="xl" shadow="sm">
         <Stack align="center" gap="md">
-          <Title order={3}>{t("training.draft.submittingTitle")}</Title>
-          <Text c="dimmed" ta="center">
-            {t("training.draft.submittingDescription")}
-          </Text>
-          <Button onClick={onRetry}>{t("training.draft.retry")}</Button>
+          <Title order={3}>
+            {t(isSubmitting ? "training.draft.submittingTitle" : "training.draft.interruptedTitle")}
+          </Title>
+          {!isSubmitting && (
+            <Text c="dimmed" ta="center">{t("training.draft.submittingDescription")}</Text>
+          )}
+          <Button loading={isSubmitting} onClick={onRetry}>{t("training.draft.retry")}</Button>
         </Stack>
       </Card>
     );

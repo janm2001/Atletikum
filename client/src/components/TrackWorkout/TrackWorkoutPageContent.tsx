@@ -1,6 +1,6 @@
 import { track } from "@/telemetry/analytics";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Stack } from "@mantine/core";
+import { useEffect, useRef } from "react";
+import { Alert, Stack } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import ActionToast from "@/components/Common/ActionToast";
@@ -10,7 +10,6 @@ import { sendAbandonedEvent } from "@/hooks/useTrackEvent";
 import { useLatestWorkoutLog } from "@/hooks/useWorkoutLogs";
 import type { Exercise } from "@/types/Exercise/exercise";
 import { getExerciseId, type Workout } from "@/types/Workout/workout";
-import type { DraftSetValues } from "@/types/Workout/workoutDraft";
 import { useTrackWorkoutFlow } from "@/hooks/useTrackWorkoutFlow";
 import DraftPrompt from "./DraftPrompt";
 import TrackWorkoutExerciseDetailsModal from "./TrackWorkoutExerciseDetailsModal";
@@ -20,11 +19,13 @@ import TrackWorkoutWorkoutCard from "./TrackWorkoutWorkoutCard";
 import RestTimerComponent from "./RestTimer";
 
 type TrackWorkoutPageContentProps = {
+  userId: string;
   workout: Workout;
   exerciseById: Map<string, Exercise>;
 };
 
 const TrackWorkoutPageContent = ({
+  userId,
   workout,
   exerciseById,
 }: TrackWorkoutPageContentProps) => {
@@ -33,9 +34,8 @@ const TrackWorkoutPageContent = ({
   const prefillParam = searchParams.get("prefill");
   const { actionError, clearActionError, handleActionError } =
     useActionFeedback();
-  const [setSaveTrigger, setSetSaveTrigger] = useState(0);
   const {
-    completedExerciseCount,
+    setSaveTrigger,
     completedSetCount,
     control,
     currentExercise,
@@ -46,26 +46,25 @@ const TrackWorkoutPageContent = ({
     hasDraft,
     isLastExercise,
     isSubmitting,
-    isSubmittingFromDraft,
+    hasPendingSave,
+    storageFailed,
+    onRetry,
     onSubmitCurrentExercise,
     progressValue,
     resumeDraft,
-    discardDraft,
     selectedExerciseId,
     setFields,
     setSelectedExerciseId,
-    startFresh,
-    startFromRepeat,
+    startWorkout,
     totalExercises,
     onEditSetAtIndex,
-    onGoToExercise,
     onGoToPreviousExercise,
-  } = useTrackWorkoutFlow({ workout });
+  } = useTrackWorkoutFlow({ workout, userId });
 
   const {
     data: latestLog,
     isLoading: isLatestLogLoading,
-  } = useLatestWorkoutLog(workout._id, !hasDraft);
+  } = useLatestWorkoutLog(workout._id, prefillParam === "last" && !draftSource);
 
   const hasRepeatOption =
     latestLog != null &&
@@ -83,47 +82,18 @@ const TrackWorkoutPageContent = ({
       );
     })();
 
-  const handleRepeatLast = useCallback(() => {
+  function handleRepeatLast() {
     if (!latestLog) return;
-
-    const setValuesByExercise = new Map<string, DraftSetValues[]>();
-    for (const entry of latestLog.completedExercises) {
-      const existingSets = setValuesByExercise.get(entry.exerciseId) ?? [];
-      existingSets.push({
-        loadKg: entry.loadKg ?? null,
-        resultValue: entry.resultValue,
-        rpe: entry.rpe,
-      });
-      setValuesByExercise.set(entry.exerciseId, existingSets);
-    }
-
-    startFromRepeat({
-      completedExercises: [],
-      setValuesByExercise,
-    });
+    startWorkout(latestLog.completedExercises);
     setSearchParams({}, { replace: true });
-  }, [latestLog, setSearchParams, startFromRepeat]);
+  }
 
-  // Case 3: No draft, no decision yet → prefill from latest or auto-start
   useEffect(() => {
-    if (!hasDraft && draftSource === null && !isLatestLogLoading) {
-      if (prefillParam === "last" && hasRepeatOption && latestLog) {
-        handleRepeatLast();
-      } else {
-        // Default to a fresh run unless repeat-last was explicitly requested.
-        startFresh();
-      }
-    }
-  }, [
-    hasDraft,
-    draftSource,
-    isLatestLogLoading,
-    prefillParam,
-    hasRepeatOption,
-    latestLog,
-    handleRepeatLast,
-    startFresh,
-  ]);
+    if (hasDraft || draftSource || isLatestLogLoading) return;
+    const repeat = prefillParam === "last" && hasRepeatOption;
+    startWorkout(repeat ? latestLog?.completedExercises : undefined);
+    if (prefillParam) setSearchParams({}, { replace: true });
+  }, [hasDraft, draftSource, isLatestLogLoading, prefillParam, hasRepeatOption, latestLog, startWorkout, setSearchParams]);
 
   const trackedStart = useRef(false);
   useEffect(() => {
@@ -147,50 +117,39 @@ const TrackWorkoutPageContent = ({
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [draftSource, workout._id, currentIndex]);
 
-  const handleSubmitCurrentExercise = useCallback(
-    async (event: FormEvent<HTMLFormElement>) => {
-      clearActionError();
+  async function runAction(action: () => Promise<void> | null) {
+    clearActionError();
+    try {
+      await action();
+    } catch (error) {
+      handleActionError(error, t("common.saveError"));
+    }
+  }
 
-      try {
-        await onSubmitCurrentExercise(event);
-        if (!isLastExercise) {
-          setSetSaveTrigger((prev) => prev + 1);
-        }
-      } catch (error) {
-        handleActionError(error, t("common.saveError"));
-      }
-    },
-    [
-      clearActionError,
-      handleActionError,
-      isLastExercise,
-      onSubmitCurrentExercise,
-      t,
-    ],
+  const feedback = (
+    <>
+      {storageFailed && <Alert color="orange">{t("training.draft.storageFailed")}</Alert>}
+      <ActionToast message={actionError} onClose={clearActionError} />
+    </>
   );
 
-  // Cases 1 & 2: Draft exists but user hasn't decided yet
-  if (hasDraft && draftSource === null) {
+  if (hasPendingSave || (hasDraft && !draftSource)) {
     return (
       <Stack w="100%" maw={700} mx="auto" px="sm" py="md">
+        {feedback}
         <DraftPrompt
-          isSubmitting={isSubmittingFromDraft}
+          interrupted={hasPendingSave}
+          isSubmitting={isSubmitting}
           hasRepeatOption={hasRepeatOption}
           onResume={resumeDraft}
-          onStartFresh={() => {
-            discardDraft();
-            startFresh();
-          }}
+          onStartFresh={() => startWorkout()}
           onRepeatLast={handleRepeatLast}
-          onRetry={() => {
-            resumeDraft();
-          }}
+          onRetry={() => runAction(onRetry)}
         />
       </Stack>
     );
   }
 
-  // Case 4: No draft and draftSource is still null (startFresh hasn't fired yet) → spinner
   if (draftSource === null) {
     return <SpinnerComponent size="md" fullHeight={false} />;
   }
@@ -205,11 +164,11 @@ const TrackWorkoutPageContent = ({
 
   return (
     <Stack w="100%" maw={700} mx="auto" px="sm" py="md" gap="sm">
-      <ActionToast message={actionError} onClose={clearActionError} />
+      {feedback}
 
       <TrackWorkoutOverview
         workout={workout}
-        completedExerciseCount={completedExerciseCount}
+        completedExerciseCount={currentIndex}
         progressValue={progressValue}
         totalExercises={totalExercises}
       />
@@ -217,12 +176,11 @@ const TrackWorkoutPageContent = ({
       <TrackWorkoutExerciseRail
         workout={workout}
         currentIndex={currentIndex}
-        completedExerciseCount={completedExerciseCount}
+        completedExerciseCount={currentIndex}
         exerciseById={exerciseById}
-        onExerciseSelect={(exerciseId, exerciseIndex) => {
+        onExerciseSelect={(exerciseId) => {
           track("exercise_viewed");
           setSelectedExerciseId(exerciseId);
-          onGoToExercise(exerciseIndex);
         }}
       />
 
@@ -234,7 +192,7 @@ const TrackWorkoutPageContent = ({
         errors={errors}
         exerciseById={exerciseById}
         isSubmitting={isSubmitting}
-        onSubmit={handleSubmitCurrentExercise}
+        onSubmit={(event) => runAction(() => onSubmitCurrentExercise(event))}
         onEditSet={onEditSetAtIndex}
         onPreviousExercise={onGoToPreviousExercise}
         canGoPreviousExercise={currentIndex > 0}

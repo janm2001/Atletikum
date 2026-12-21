@@ -126,6 +126,12 @@ const updateChallengeProgress = async ({ userId, type, session = null }) => {
 
   const filter = { userId, challengeId: challenge._id };
 
+  // Upserting with completed:false against a completed row would hit its
+  // unique index and abort the entire workout transaction, even if caught.
+  if (session && await UserChallengeProgress.exists({ ...filter, completed: true }).session(session)) {
+    return;
+  }
+
   const progressDoc = await UserChallengeProgress.findOneAndUpdate(
     { ...filter, completed: false },
     {
@@ -137,9 +143,9 @@ const updateChallengeProgress = async ({ userId, type, session = null }) => {
         completedAt: null,
       },
     },
-    { returnDocument: "after", upsert: true, runValidators: true },
+    { returnDocument: "after", upsert: true, runValidators: true, session },
   ).catch((err) => {
-    if (err?.code === 11000) {
+    if (!session && err?.code === 11000) {
       return null;
     }
     throw err;
@@ -164,7 +170,7 @@ const updateChallengeProgress = async ({ userId, type, session = null }) => {
         completedAt: new Date(),
       },
     },
-    { returnDocument: "after" },
+    { returnDocument: "after", session },
   );
 };
 

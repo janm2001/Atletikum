@@ -9,7 +9,7 @@ const FOCUS_WORKOUT_TAGS = {
   prevencija_ozlijede: ["RECOVERY", "MOBILITY", "CORE"],
 };
 
-const generateSuggestedWorkouts = async ({ user, targetSessions }) => {
+const generateSuggestedWorkouts = async ({ user, targetSessions, session = null }) => {
   const focusTags = FOCUS_WORKOUT_TAGS[user.focus] ?? FOCUS_WORKOUT_TAGS.snaga;
 
   const workouts = await Workout.find({
@@ -17,6 +17,7 @@ const generateSuggestedWorkouts = async ({ user, targetSessions }) => {
     $or: [{ createdBy: null }, { createdBy: user._id }],
   })
     .select("_id title tags requiredLevel")
+    .session(session)
     .lean();
 
   const scored = workouts.map((w) => {
@@ -37,46 +38,39 @@ const generateSuggestedWorkouts = async ({ user, targetSessions }) => {
   }));
 };
 
-const getOrCreateWeeklyPlan = async ({ userId, user }) => {
-  const normalizedUserId = requireUserId({ userId, user });
-  const weekStart = startOfIsoWeek(new Date());
-  const weekEnd = endOfIsoWeek(weekStart);
-
-  let plan = await WeeklyPlan.findOne({
-    userId: normalizedUserId,
-    weekStart,
-  }).lean();
-
-  if (plan) {
-    return plan;
-  }
-
+const initializePlan = async ({ userId, user, weekStart, day, session = null }) => {
   const targetSessions = user.trainingFrequency || 3;
   const suggestedWorkouts = await generateSuggestedWorkouts({
     user,
     targetSessions,
+    session,
   });
-
-  plan = await WeeklyPlan.create({
-    userId: normalizedUserId,
-    weekStart,
-    weekEnd,
-    targetSessions,
-    completedDays: [],
-    suggestedWorkouts,
-  });
-
-  return plan.toObject();
-};
-
-const markDayComplete = async ({ userId, day }) => {
-  const weekStart = startOfIsoWeek(new Date());
 
   return WeeklyPlan.findOneAndUpdate(
     { userId, weekStart },
+    {
+      $setOnInsert: { weekEnd: endOfIsoWeek(weekStart), targetSessions, suggestedWorkouts },
+      ...(day ? { $addToSet: { completedDays: day } } : {}),
+    },
+    { upsert: true, returnDocument: "after", session },
+  ).lean();
+};
+
+const getOrCreateWeeklyPlan = async ({ userId, user }) => {
+  const filter = { userId: requireUserId({ userId, user }), weekStart: startOfIsoWeek() };
+  const plan = await WeeklyPlan.findOne(filter).lean();
+  return plan ?? initializePlan({ ...filter, user });
+};
+
+const markDayComplete = async ({ userId, user, day, loggedAt, session = null }) => {
+  const weekStart = startOfIsoWeek(loggedAt);
+  const plan = await WeeklyPlan.findOneAndUpdate(
+    { userId, weekStart },
     { $addToSet: { completedDays: day } },
-    { new: true }
-  );
+    { returnDocument: "after", session },
+  ).lean();
+  // A direct link can start a workout before the first dashboard visit.
+  return plan ?? initializePlan({ userId, user, weekStart, day, session });
 };
 
 const getCurrentWeekProgress = async ({ userId, user }) => {
