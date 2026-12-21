@@ -1,43 +1,62 @@
-import type { WorkoutDraft } from "@/types/Workout/workoutDraft";
+import {
+  legacyDraftSchema,
+  workoutDraftSchema,
+  type WorkoutDraft,
+  type LegacyDraft,
+} from "@/types/Workout/workoutDraft";
 
 const DRAFT_KEY_PREFIX = "atletikum_workout_draft_";
 const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
 
-export const getDraftKey = (workoutId: string): string =>
-  `${DRAFT_KEY_PREFIX}${workoutId}`;
+export const getDraftKey = (workoutId: string, userId: string) =>
+  `${DRAFT_KEY_PREFIX}${userId}:${workoutId}`;
 
-export const getDraft = (workoutId: string): WorkoutDraft | null => {
+function remove(key: string) {
   try {
-    const raw = localStorage.getItem(getDraftKey(workoutId));
+    localStorage.removeItem(key);
+  } catch {
+    // Storage can be unavailable in private browsing.
+  }
+}
+
+function read(key: string, workoutId: string, userId?: string) {
+  try {
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
-
-    const draft = JSON.parse(raw) as WorkoutDraft;
-    const age = Date.now() - new Date(draft.lastSavedAt).getTime();
-
-    if (age > DRAFT_TTL_MS) {
-      localStorage.removeItem(getDraftKey(workoutId));
+    const draft = (userId ? workoutDraftSchema : legacyDraftSchema).parse(JSON.parse(raw));
+    if (draft.workoutId !== workoutId ||
+        (draft.version === 2 && draft.userId !== userId) ||
+        Date.now() - Date.parse(draft.lastSavedAt) > DRAFT_TTL_MS) {
+      remove(key);
       return null;
     }
-
     return draft;
   } catch {
-    localStorage.removeItem(getDraftKey(workoutId));
+    remove(key);
     return null;
   }
-};
+}
 
-export const saveDraft = (draft: WorkoutDraft): void => {
-  try {
-    localStorage.setItem(getDraftKey(draft.workoutId), JSON.stringify(draft));
-  } catch {
-    // Ignore storage failures — draft is best-effort
-  }
-};
+export function getDraft(workoutId: string, userId: string): WorkoutDraft | null {
+  const draft = read(getDraftKey(workoutId, userId), workoutId, userId);
+  return draft?.version === 2 ? draft : null;
+}
 
-export const clearDraft = (workoutId: string): void => {
+export function getLegacyDraft(workoutId: string): LegacyDraft | null {
+  const draft = read(DRAFT_KEY_PREFIX + workoutId, workoutId);
+  return draft?.version === 1 ? draft : null;
+}
+
+export function saveDraft(draft: WorkoutDraft) {
   try {
-    localStorage.removeItem(getDraftKey(workoutId));
+    localStorage.setItem(getDraftKey(draft.workoutId, draft.userId), JSON.stringify(draft));
+    remove(DRAFT_KEY_PREFIX + draft.workoutId);
+    return true;
   } catch {
-    // Ignore
+    return false;
   }
-};
+}
+
+export function clearDraft(workoutId: string, userId: string) {
+  remove(getDraftKey(workoutId, userId));
+}

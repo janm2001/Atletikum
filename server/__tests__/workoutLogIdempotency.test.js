@@ -1,3 +1,7 @@
+jest.mock("../services/weeklyPlanService", () => ({
+  markDayComplete: jest.fn().mockResolvedValue({}),
+}));
+
 jest.mock("../models/WorkoutLog", () => ({
   WorkoutLog: {
     findOne: jest.fn(),
@@ -46,6 +50,9 @@ const { WorkoutLog } = require("../models/WorkoutLog");
 const { Workout } = require("../models/Workout");
 const { createWorkoutLog } = require("../services/workoutLogService");
 const { applyUserProgress } = require("../services/userProgressService");
+const { markDayComplete } = require("../services/weeklyPlanService");
+const { updateChallengeProgress } = require("../services/weeklyChallengeService");
+const { checkDailyLimitReached } = require("../services/dailyLimitService");
 const {
   makeLeanQuery,
   makeSelectLeanQuery,
@@ -101,6 +108,30 @@ describe("createWorkoutLog idempotency", () => {
     expect(result.newAchievements).toEqual([]);
     expect(result.totalXpGained).toBe(40);
     expect(WorkoutLog.create).not.toHaveBeenCalled();
+    expect(applyUserProgress).not.toHaveBeenCalled();
+    expect(markDayComplete).not.toHaveBeenCalled();
+    expect(updateChallengeProgress).not.toHaveBeenCalled();
+    expect(checkDailyLimitReached).not.toHaveBeenCalled();
+    expect(result.user).toMatchObject({ _id: "user-1", level: 5 });
+  });
+
+  it("does not confirm a retry key belonging to another workout", async () => {
+    WorkoutLog.findOne.mockReturnValue(makeLeanQuery({ workoutId: "other" }));
+    await expect(createWorkoutLog({
+      user, payload: basePayload, idempotencyKey: "reused-key",
+    })).rejects.toMatchObject({ statusCode: 409 });
+    expect(applyUserProgress).not.toHaveBeenCalled();
+  });
+
+  it("propagates plan failures to the transaction instead of confirming a partial save", async () => {
+    WorkoutLog.findOne.mockReturnValue(makeLeanQuery(null));
+    markDayComplete.mockRejectedValueOnce(new Error("plan failed"));
+    await expect(createWorkoutLog({
+      user, payload: basePayload, idempotencyKey: "key",
+    })).rejects.toThrow("plan failed");
+    const options = expect.objectContaining({ session: { id: "session-1" } });
+    expect(markDayComplete).toHaveBeenCalledWith(options);
+    expect(updateChallengeProgress).toHaveBeenCalledWith(options);
   });
 
   it("creates a new log when idempotency key differs", async () => {

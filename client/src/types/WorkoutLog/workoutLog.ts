@@ -20,6 +20,7 @@ export type WorkoutLogPayload = {
 
 export type WorkoutLog = WorkoutLogPayload & {
     _id: string;
+    idempotencyKey?: string;
     user: string;
     workout: string;
     workoutId: string;

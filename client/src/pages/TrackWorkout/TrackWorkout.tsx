@@ -8,10 +8,13 @@ import SpinnerComponent from "@/components/SpinnerComponent/SpinnerComponent";
 import { useExercises } from "@/hooks/useExercise";
 import { useWorkouts } from "@/hooks/useWorkout";
 import { useDailyProgress } from "@/hooks/useDailyProgress";
+import { useUser } from "@/hooks/useUser";
+import { getDraft, getLegacyDraft } from "@/utils/workoutDraftStorage";
 
 const TrackWorkout = () => {
   const { t } = useTranslation();
   const { id } = useParams();
+  const { user } = useUser();
   const navigate = useNavigate();
   const { data: workouts, isLoading: workoutsLoading } = useWorkouts();
   const { data: exercises, isLoading: exercisesLoading } = useExercises();
@@ -28,7 +31,7 @@ const TrackWorkout = () => {
     [exercises],
   );
 
-  if (workoutsLoading || exercisesLoading || dailyProgressLoading) {
+  if (!user || workoutsLoading || exercisesLoading || dailyProgressLoading) {
     return <SpinnerComponent size="md" fullHeight={false} />;
   }
 
@@ -43,7 +46,11 @@ const TrackWorkout = () => {
     );
   }
 
-  if (dailyProgress && !dailyProgress.canTrain) {
+  // The server checks an existing save key before the daily limit. Its
+  // original request may have used the last slot before the response was lost.
+  if (dailyProgress && !dailyProgress.canTrain &&
+      !getDraft(workoutFromList._id, user._id)?.pending &&
+      !getLegacyDraft(workoutFromList._id)?.submitting) {
     return (
       <Stack align="center" py="xl" gap="md">
         <ThemeIcon color="orange" variant="light" size="xl" radius="xl">
@@ -62,6 +69,8 @@ const TrackWorkout = () => {
 
   return (
     <TrackWorkoutPageContent
+      key={`${user._id}:${workoutFromList._id}`}
+      userId={user._id}
       workout={workoutFromList}
       exerciseById={exerciseById}
     />

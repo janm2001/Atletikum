@@ -1,10 +1,3 @@
-import { useCallback, useEffect, useMemo } from "react";
-import type { Dispatch, SetStateAction } from "react";
-import {
-  useWatch,
-  type Control,
-  type UseFormReset,
-} from "react-hook-form";
 import type {
   TrackWorkoutFormValues,
   TrackWorkoutMetric,
@@ -14,16 +7,6 @@ import {
   type Workout,
 } from "@/types/Workout/workout";
 import type { CompletedExercisePayload } from "@/types/WorkoutLog/workoutLog";
-
-type UseExerciseProgressionParams = {
-  control: Control<TrackWorkoutFormValues>;
-  reset: UseFormReset<TrackWorkoutFormValues>;
-  workout: Workout;
-  currentIndex: number;
-  setCurrentIndex: Dispatch<SetStateAction<number>>;
-  completedExercises: CompletedExercisePayload[];
-  setCompletedExercises: Dispatch<SetStateAction<CompletedExercisePayload[]>>;
-};
 
 const getExerciseSetCount = (exercise: Workout["exercises"][number] | undefined) =>
   Math.max(1, Number(exercise?.sets ?? 1));
@@ -131,89 +114,10 @@ export const buildCompletedExerciseSets = ({
     rpe: Number(setItem.rpe ?? 0),
   }));
 
-export const useExerciseProgression = ({
-  control,
-  reset,
-  workout,
-  currentIndex,
-  setCurrentIndex,
-  completedExercises,
-  setCompletedExercises,
-}: UseExerciseProgressionParams) => {
-
-  const currentExercise = workout.exercises[currentIndex];
-  const currentMetric = useMemo(
-    () => getMetricFromPrescription(currentExercise?.reps ?? ""),
-    [currentExercise?.reps],
+export const getPrescribedSets = (exercise: Workout["exercises"][number]) =>
+  createDefaultSets(
+    getExerciseSetCount(exercise),
+    getCurrentPrescribedLoadKg(exercise),
+    undefined,
+    getDefaultResultFromPrescription(exercise.reps, getMetricFromPrescription(exercise.reps)),
   );
-  const plannedSetCount = getExerciseSetCount(currentExercise);
-  const currentPrescribedLoadKg = getCurrentPrescribedLoadKg(currentExercise);
-  const watchedSets = useWatch({ control, name: "sets" });
-
-  const totalExercises = workout.exercises.length;
-  const completedExerciseCount = currentIndex;
-  const progressValue =
-    totalExercises > 0 ? (completedExerciseCount / totalExercises) * 100 : 0;
-  const isLastExercise = currentIndex >= workout.exercises.length - 1;
-
-  useEffect(() => {
-    const defaultResultValue = getDefaultResultFromPrescription(
-      currentExercise?.reps ?? "",
-      currentMetric,
-    );
-    const defaultSets = createDefaultSets(
-      plannedSetCount,
-      currentPrescribedLoadKg,
-      undefined,
-      defaultResultValue,
-    );
-    reset({ sets: defaultSets });
-  }, [currentExercise?.reps, currentMetric, currentPrescribedLoadKg, plannedSetCount, reset]);
-
-  const getUpdatedCompletedExercises = useCallback(
-    (values: TrackWorkoutFormValues) => {
-      if (!currentExercise) {
-        return completedExercises;
-      }
-
-      const currentExerciseSets = buildCompletedExerciseSets({
-        currentExercise,
-        currentMetric,
-        values,
-      });
-      const startOffset = workout.exercises
-        .slice(0, currentIndex)
-        .reduce((sum, exercise) => sum + getExerciseSetCount(exercise), 0);
-      const endOffset = startOffset + getExerciseSetCount(currentExercise);
-
-      return [
-        ...completedExercises.slice(0, startOffset),
-        ...currentExerciseSets,
-        ...completedExercises.slice(endOffset),
-      ];
-    },
-    [completedExercises, currentExercise, currentIndex, currentMetric, workout.exercises],
-  );
-
-  const advanceToNextExercise = useCallback(
-    (updatedCompletedExercises: CompletedExercisePayload[]) => {
-      setCompletedExercises(updatedCompletedExercises);
-      setCurrentIndex((previous) => previous + 1);
-    },
-    [setCompletedExercises, setCurrentIndex],
-  );
-
-  return {
-    advanceToNextExercise,
-    completedExerciseCount,
-    currentExercise,
-    currentIndex,
-    currentMetric,
-    getUpdatedCompletedExercises,
-    isLastExercise,
-    plannedSetCount,
-    progressValue,
-    totalExercises,
-    watchedSets,
-  };
-};

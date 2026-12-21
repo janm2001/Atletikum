@@ -1,231 +1,161 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useFieldArray, useForm } from "react-hook-form";
+import { isAxiosError } from "axios";
+import { useTranslation } from "react-i18next";
 import {
-  useFieldArray,
-  useForm,
-  type SubmitHandler,
-} from "react-hook-form";
-import {
-  createDefaultSets,
-  getDefaultResultFromPrescription,
+  buildCompletedExerciseSets,
   getMetricFromPrescription,
-  useExerciseProgression,
+  getPrescribedSets,
 } from "@/hooks/useExerciseProgression";
 import { useWorkoutCompletion } from "@/hooks/useWorkoutCompletion";
 import { useWorkoutDraft } from "@/hooks/useWorkoutDraft";
-import type {
-  TrackWorkoutFormValues,
-} from "@/types/Workout/trackWorkout";
-import {
-  type Workout,
-} from "@/types/Workout/workout";
+import { workoutLogSchema } from "@/schema/workoutLog.schema";
+import { clearDraft, getDraft, saveDraft } from "@/utils/workoutDraftStorage";
+import type { TrackWorkoutFormValues } from "@/types/Workout/trackWorkout";
+import type { WorkoutDraft, DraftSetValues } from "@/types/Workout/workoutDraft";
+import type { Workout } from "@/types/Workout/workout";
+import type { CompletedExercisePayload } from "@/types/WorkoutLog/workoutLog";
 
-export { getMetricFromPrescription } from "@/hooks/useExerciseProgression";
+function formValues(workout: Workout, draft: WorkoutDraft | null) {
+  const index = draft?.exerciseIndex ?? 0;
+  const exercise = workout.exercises[index];
+  const saved = draft?.exercises[index]?.sets;
+  const defaults = exercise ? getPrescribedSets(exercise) : [];
+  return { sets: defaults.map((value, i) => saved?.[i] ?? value) };
+}
 
-type UseTrackWorkoutFlowParams = {
-  workout: Workout;
-};
+function withActiveSet(draft: WorkoutDraft, values: DraftSetValues[]) {
+  const exercises = [...draft.exercises];
+  const entry = exercises[draft.exerciseIndex];
+  const sets = [...entry.sets];
+  sets[entry.setIndex] = { ...values[entry.setIndex] };
+  exercises[draft.exerciseIndex] = { ...entry, sets };
+  return { ...draft, exercises };
+}
 
-export const useTrackWorkoutFlow = ({ workout }: UseTrackWorkoutFlowParams) => {
-  const draft = useWorkoutDraft({ workout });
+export const useTrackWorkoutFlow = ({ workout, userId }: { workout: Workout; userId: string }) => {
+  const { t } = useTranslation();
+  const { draft, draftSource, start, persist, resumeDraft, storageFailed } =
+    useWorkoutDraft({ workout, userId });
+  const { completeWorkout, isSubmitting } = useWorkoutCompletion({ workout });
+  const saving = useRef(false);
+  const stopAutosave = useRef<(() => void) | null>(null);
+  const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null);
+  const [setSaveTrigger, setSetSaveTrigger] = useState(0);
 
-  const {
-    control,
-    handleSubmit,
-    reset,
-    setValue,
-    trigger,
-    formState: { errors },
-  } = useForm<TrackWorkoutFormValues>({
-    defaultValues: {
-      sets: draft.initialSetValues.length > 0
-        ? draft.initialSetValues
-        : createDefaultSets(
-            workout.exercises[draft.currentIndex]?.sets ?? 1,
-            workout.exercises[draft.currentIndex]?.progression?.prescribedLoadKg ??
-              workout.exercises[draft.currentIndex]?.progression?.initialWeightKg ??
-              null,
-            undefined,
-            getDefaultResultFromPrescription(
-              workout.exercises[draft.currentIndex]?.reps ?? "",
-              getMetricFromPrescription(
-                workout.exercises[draft.currentIndex]?.reps ?? "",
-              ),
-            ),
-          ),
-    },
-  });
+  const currentIndex = draft?.exerciseIndex ?? 0;
+  const currentExercise = workout.exercises[currentIndex];
+  const completedSetCount = draft?.exercises[currentIndex]?.setIndex ?? 0;
+  const totalExercises = workout.exercises.length;
+  const isLastExercise = currentIndex === totalExercises - 1;
+  const { control, handleSubmit, reset, getValues, subscribe, formState: { errors } } =
+    useForm<TrackWorkoutFormValues>({ defaultValues: formValues(workout, draft) });
+  const { fields: setFields } = useFieldArray({ control, name: "sets" });
 
-  const { fields: setFields } = useFieldArray({
-    control,
-    name: "sets",
-  });
-  const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(
-    null,
-  );
-  const [completedSetCount, setCompletedSetCount] = useState(0);
+  // Save edits synchronously, including changes made just before a reload.
+  // Programmatic resets must never overwrite a restored or pending draft.
+  useEffect(() => {
+    if (!draft || !draftSource || draft.pending) return;
+    const unsubscribe = subscribe({
+      formState: { values: true },
+      callback: ({ values, type }) => {
+        if (type !== "change" || saving.current) return;
+        saveDraft({ ...withActiveSet(draft, values.sets), lastSavedAt: new Date().toISOString() });
+      },
+    });
+    stopAutosave.current = unsubscribe;
+    return unsubscribe;
+  }, [draft, draftSource, subscribe]);
 
-  const {
-    advanceToNextExercise,
-    completedExerciseCount,
-    currentExercise,
-    currentMetric,
-    getUpdatedCompletedExercises,
-    isLastExercise,
-    plannedSetCount,
-    progressValue,
-    totalExercises,
-    watchedSets,
-  } = useExerciseProgression({
-    control,
-    reset,
-    workout,
-    currentIndex: draft.currentIndex,
-    setCurrentIndex: draft.setCurrentIndex,
-    completedExercises: draft.completedExercises,
-    setCompletedExercises: draft.setCompletedExercises,
-  });
-  const { completeWorkout, isSubmitting } = useWorkoutCompletion({
-    workout,
-    idempotencyKey: draft.idempotencyKey,
-  });
+  const startWorkout = useCallback((previous?: CompletedExercisePayload[]) => {
+    reset(formValues(workout, start(previous)));
+  }, [reset, start, workout]);
 
-  const getExerciseSetCount = (exerciseIndex: number) =>
-    Math.max(1, Number(workout.exercises[exerciseIndex]?.sets ?? 1));
+  function move(next: WorkoutDraft) {
+    // Form resets can notify the old subscription before React runs cleanup.
+    stopAutosave.current?.();
+    persist(next);
+    reset(formValues(workout, next));
+  }
 
-  const getCompletedSetCountForExercise = (exerciseIndex: number) => {
-    const startOffset = workout.exercises
-      .slice(0, exerciseIndex)
-      .reduce((sum, exercise) => sum + Math.max(1, Number(exercise.sets ?? 1)), 0);
-    const setCount = getExerciseSetCount(exerciseIndex);
-    const exerciseId =
-      typeof workout.exercises[exerciseIndex]?.exerciseId === "object"
-        ? workout.exercises[exerciseIndex].exerciseId._id
-        : (workout.exercises[exerciseIndex]?.exerciseId ?? "");
-    const completedForExercise = draft.completedExercises
-      .slice(startOffset, startOffset + setCount)
-      .filter((setItem) => setItem.exerciseId === exerciseId).length;
+  function goToPreviousExercise() {
+    if (!draft || !currentIndex || saving.current) return;
+    move({ ...withActiveSet(draft, getValues("sets")), exerciseIndex: currentIndex - 1 });
+  }
 
-    return Math.max(0, Math.min(completedForExercise, setCount - 1));
-  };
+  function editSetAtIndex(index: number) {
+    if (!draft || saving.current) return;
+    const next = withActiveSet(draft, getValues("sets"));
+    next.exercises[currentIndex].setIndex = index;
+    move(next);
+  }
 
-  const goToExercise = (exerciseIndex: number) => {
-    const boundedExerciseIndex = Math.max(
-      0,
-      Math.min(exerciseIndex, workout.exercises.length - 1),
-    );
-    setCompletedSetCount(getCompletedSetCountForExercise(boundedExerciseIndex));
-    draft.setCurrentIndex(boundedExerciseIndex);
-  };
-
-  const goToPreviousExercise = () => {
-    if (draft.currentIndex <= 0) {
-      return;
-    }
-
-    goToExercise(draft.currentIndex - 1);
-  };
-
-  const editSetAtIndex = (setIndex: number) => {
-    const boundedSetIndex = Math.max(0, Math.min(setIndex, setFields.length - 1));
-    setCompletedSetCount(boundedSetIndex);
-  };
-
-  const submitCurrentExercise: SubmitHandler<TrackWorkoutFormValues> = async (
-    values,
-  ) => {
-    if (!currentExercise) {
-      return;
-    }
-
-    const activeSetIndex = Math.min(
-      completedSetCount,
-      Math.max(values.sets.length - 1, 0),
-    );
-    const isActiveSetValid = await trigger([
-      `sets.${activeSetIndex}.loadKg`,
-      `sets.${activeSetIndex}.resultValue`,
-      `sets.${activeSetIndex}.rpe`,
-    ]);
-    if (!isActiveSetValid) {
-      return;
-    }
-
-    const isLastSet = activeSetIndex >= values.sets.length - 1;
-
-    if (!isLastSet) {
-      setCompletedSetCount((previous) => previous + 1);
-      const nextSetIndex = activeSetIndex + 1;
-      if (nextSetIndex < values.sets.length) {
-        const previousSet = values.sets[activeSetIndex];
-        setValue(`sets.${nextSetIndex}.loadKg`, previousSet.loadKg);
-        setValue(`sets.${nextSetIndex}.resultValue`, previousSet.resultValue);
-        setValue(`sets.${nextSetIndex}.rpe`, previousSet.rpe);
+  async function submitFinal(next: WorkoutDraft) {
+    if (saving.current || !next.pending) return;
+    saving.current = true;
+    stopAutosave.current?.();
+    persist(next);
+    try {
+      await completeWorkout(next.pending, next.idempotencyKey);
+      if (getDraft(workout._id, userId)?.idempotencyKey === next.idempotencyKey) {
+        clearDraft(workout._id, userId);
       }
-      draft.persistDraft(
-        draft.currentIndex,
-        draft.completedExercises,
-        values.sets,
-        false,
-      );
-      return;
-    }
-
-    const updatedCompletedExercises = getUpdatedCompletedExercises(values);
-
-    if (isLastExercise) {
-      draft.markSubmitting(true);
-      draft.persistDraft(draft.currentIndex, updatedCompletedExercises, values.sets, true);
-      try {
-        await completeWorkout(updatedCompletedExercises);
-        draft.clearOnSuccess();
-      } catch (error) {
-        draft.markSubmitting(false);
-        draft.persistDraft(draft.currentIndex, updatedCompletedExercises, values.sets, false);
+    } catch (error) {
+      const status = isAxiosError(error) ? error.response?.status : undefined;
+      // Only a definitive rejection lets us edit the request. A lost response
+      // may mean the server already committed this key and its original values.
+      if (status && status >= 400 && status < 500 && status !== 408) {
+        persist({ ...next, pending: null });
+        if (status === 409) throw new Error(t("workout.errors.conflict"));
+        if (status === 400) throw new Error(t("workout.errors.validationFailed"));
         throw error;
       }
+      throw new Error(t(status ? "workout.errors.serverError" : "workout.errors.networkError"));
+    } finally {
+      saving.current = false;
+    }
+  }
+
+  const onSubmitCurrentExercise = handleSubmit(async ({ sets }) => {
+    if (!draft || draft.pending || !currentExercise || saving.current) return;
+    const next = withActiveSet(draft, sets);
+    const entry = next.exercises[currentIndex];
+    if (entry.setIndex + 1 < sets.length) {
+      entry.setIndex++;
+      // Carry over only into a new set, never over a previous result or repeat.
+      entry.sets[entry.setIndex] ??= { ...sets[entry.setIndex - 1] };
+    } else if (!isLastExercise) {
+      next.exerciseIndex++;
+    } else {
+      next.pending = next.exercises.flatMap(({ sets }, index) => {
+        const exercise = workout.exercises[index];
+        return buildCompletedExerciseSets({
+          currentExercise: exercise,
+          currentMetric: getMetricFromPrescription(exercise.reps),
+          values: { sets },
+        });
+      });
+      if (!workoutLogSchema.safeParse({ workoutId: workout._id, completedExercises: next.pending }).success) {
+        throw new Error(t("workout.errors.validationFailed"));
+      }
+      await submitFinal(next);
       return;
     }
-
-    setCompletedSetCount(0);
-    advanceToNextExercise(updatedCompletedExercises);
-
-    const nextExercise = workout.exercises[draft.currentIndex + 1];
-    const nextSets = createDefaultSets(
-      nextExercise?.sets ?? 1,
-      nextExercise?.progression?.prescribedLoadKg ??
-        nextExercise?.progression?.initialWeightKg ??
-        null,
-      undefined,
-      getDefaultResultFromPrescription(
-        nextExercise?.reps ?? "",
-        getMetricFromPrescription(nextExercise?.reps ?? ""),
-      ),
-    );
-    draft.persistDraft(draft.currentIndex + 1, updatedCompletedExercises, nextSets);
-  };
+    move(next);
+    setSetSaveTrigger((previous) => previous + 1);
+  });
 
   return {
-    ...draft,
-    completedExerciseCount,
-    completedSetCount,
-    control,
-    currentExercise,
-    currentIndex: draft.currentIndex,
-    currentMetric,
-    errors,
-    isLastExercise,
-    isSubmitting: isSubmitting || draft.submitting,
-    onSubmitCurrentExercise: handleSubmit(submitCurrentExercise),
+    completedSetCount, control, currentExercise, currentIndex, draftSource, errors,
+    currentMetric: getMetricFromPrescription(currentExercise?.reps ?? ""),
+    hasDraft: !!draft,
+    hasPendingSave: !!draft?.pending,
+    isLastExercise, isSubmitting, onSubmitCurrentExercise,
+    onRetry: () => draft && submitFinal(draft),
     onEditSetAtIndex: editSetAtIndex,
-    onGoToExercise: goToExercise,
     onGoToPreviousExercise: goToPreviousExercise,
-    plannedSetCount,
-    progressValue,
-    selectedExerciseId,
-    setFields,
-    setSelectedExerciseId,
-    setValue,
-    totalExercises,
-    watchedSets,
+    progressValue: totalExercises ? (currentIndex / totalExercises) * 100 : 0,
+    resumeDraft, selectedExerciseId, setFields, setSaveTrigger, setSelectedExerciseId,
+    startWorkout, storageFailed, totalExercises,
   };
 };

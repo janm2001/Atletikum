@@ -12,6 +12,7 @@ const {
   runInTransaction,
 } = require("../utils/mongoTransaction");
 const { requireUserId } = require("../utils/userIdentity");
+const { sanitizeUser } = require("../utils/sanitizeUser");
 const { applyUserProgress } = require("./userProgressService");
 const { syncWorkoutProgressions } = require("./progressionService");
 const { updateChallengeProgress } = require("./weeklyChallengeService");
@@ -66,21 +67,18 @@ const createWorkoutLog = async ({ user, userId, payload, idempotencyKey }) => {
   const { workoutId, completedExercises } = payload;
 
   return runInTransaction(async (session) => {
-    const workoutDoc = await attachSession(
-      Workout.findById(workoutId).lean(),
-      session,
-    );
-    ensureResourceExists(workoutDoc, "Workout nije pronađen.");
-
     if (idempotencyKey) {
       const existingLog = await attachSession(
         WorkoutLog.findOne({ idempotencyKey, user: normalizedUserId }).lean(),
         session,
       );
       if (existingLog) {
+        if (String(existingLog.workoutId) !== String(workoutId)) {
+          throw new AppError("Ključ spremanja pripada drugom treningu.", 409);
+        }
         return {
           workoutLog: existingLog,
-          user: null,
+          user: sanitizeUser(user),
           newAchievements: [],
           totalXpGained: existingLog.totalXpGained ?? 0,
           personalBests: (existingLog.completedExercises ?? []).filter(
@@ -89,6 +87,12 @@ const createWorkoutLog = async ({ user, userId, payload, idempotencyKey }) => {
         };
       }
     }
+
+    const workoutDoc = await attachSession(
+      Workout.findById(workoutId).lean(),
+      session,
+    );
+    ensureResourceExists(workoutDoc, "Workout nije pronađen.");
 
     const duplicateLog = await attachSession(
       WorkoutLog.exists({
@@ -217,10 +221,14 @@ const createWorkoutLog = async ({ user, userId, payload, idempotencyKey }) => {
       session,
     });
 
+    const loggedAt = workoutLog.date ?? new Date();
     await markDayComplete({
       userId: normalizedUserId,
-      day: getIsoWeekDay(new Date()),
-    }).catch(() => {});
+      user,
+      day: getIsoWeekDay(loggedAt),
+      loggedAt,
+      session,
+    });
 
     return {
       workoutLog,

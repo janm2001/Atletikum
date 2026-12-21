@@ -387,7 +387,9 @@
       "resume": "Nastavi trening",
       "startFresh": "Započni ispočetka",
       "submittingTitle": "Vaš trening se sprema...",
-      "submittingDescription": "Trening je u procesu spremanja. Pokušajte ponovo ako se ne završi.",
+      "interruptedTitle": "Spremanje nije potvrđeno",
+      "submittingDescription": "Pokušajte ponovno spremiti trening. Ako je već spremljen, neće se zabilježiti dvaput.",
+      "storageFailed": "Preglednik ne može spremiti napredak. Ne zatvarajte stranicu dok ne završite trening.",
       "retry": "Pokušaj ponovo",
       "discardTitle": "Odbaci trening?",
       "discardConfirm": "Da, odbaci",
@@ -844,6 +846,7 @@
     "errors": {
       "alreadySaved": "Ovaj trening je već spremljen.",
       "validationFailed": "Podaci treninga nisu ispravni. Provjerite unesene vrijednosti.",
+      "conflict": "Sličan trening već je spremljen. Provjerite povijest treninga prije ponovnog pokušaja.",
       "serverError": "Greška na serveru. Vaš napredak je spremljen lokalno — pokušajte ponovo.",
       "networkError": "Problem s vezom. Vaš napredak je spremljen lokalno — pokušajte ponovo."
     }

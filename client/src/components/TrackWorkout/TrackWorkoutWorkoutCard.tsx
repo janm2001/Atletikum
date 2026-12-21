@@ -234,7 +234,7 @@ const TrackWorkoutWorkoutCard = ({
                           min={0}
                           size="sm"
                           inputMode="decimal"
-                          value={setField.value ?? undefined}
+                          value={setField.value ?? ""}
                           onChange={(value) =>
                             setField.onChange(
                               typeof value === "number" ? value : null,

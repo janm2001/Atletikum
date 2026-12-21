@@ -70,8 +70,14 @@ export async function createWorkoutLog({
         { headers },
     );
 
+    const saved = data.data.workoutLog;
+    if (!saved?._id || saved.workoutId !== payload.workoutId ||
+        (idempotencyKey && saved.idempotencyKey !== idempotencyKey)) {
+        throw new Error("Unconfirmed workout save");
+    }
+
     return {
-        workoutLog: data.data.workoutLog,
+        workoutLog: saved,
         user: data.data.user,
         newAchievements: data.data.newAchievements,
         totalXpGained: data.data.totalXpGained,

@@ -51,6 +51,7 @@ export function useCreateWorkoutLog() {
                 { queryKey: keys.workoutLogs.latest(workoutLog.workoutId) },
                 { queryKey: keys.dailyProgress.current() },
                 { queryKey: keys.weeklyPlan.current() },
+                { queryKey: keys.recommendations.weekly() },
                 { queryKey: keys.leaderboard.all },
                 { queryKey: keys.gamification.status() },
             ]);
