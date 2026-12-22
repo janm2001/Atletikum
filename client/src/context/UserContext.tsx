@@ -16,6 +16,7 @@ export const UserProvider = ({ children }: UserProviderProps) => {
   const [authState, setAuthState] = useState<{
     user: User | null;
     token: string | null;
+    unavailable?: boolean;
   }>(() => {
     const legacyToken = localStorage.getItem("token");
     const legacyUser = localStorage.getItem("user");
@@ -28,23 +29,11 @@ export const UserProvider = ({ children }: UserProviderProps) => {
       localStorage.removeItem("user");
     }
 
-    const storedToken = localStorage.getItem(STORAGE_KEYS.TOKEN);
-    const storedUser = localStorage.getItem(STORAGE_KEYS.USER);
-
-    if (storedToken && storedUser) {
-      try {
-        return {
-          user: JSON.parse(storedUser) as User,
-          token: storedToken,
-        };
-      } catch {
-        localStorage.removeItem(STORAGE_KEYS.USER);
-        localStorage.removeItem(STORAGE_KEYS.TOKEN);
-      }
-    }
-
-    return { user: null, token: null };
+    // Keep saved credentials on network errors, but verify permissions before
+    // mounting protected routes. A cached profile cannot verify a session.
+    return { user: null, token: localStorage.getItem(STORAGE_KEYS.TOKEN) };
   });
+  const [retryCount, setRetryCount] = useState(0);
 
   const login = (userData: User, newToken: string) => {
     setAuthState({ user: userData, token: newToken });
@@ -53,7 +42,7 @@ export const UserProvider = ({ children }: UserProviderProps) => {
   };
 
   const updateUser = (userData: User) => {
-    setAuthState((prev) => ({ ...prev, user: userData }));
+    setAuthState((prev) => ({ ...prev, user: userData, unavailable: false }));
     localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(userData));
   };
 
@@ -72,20 +61,21 @@ export const UserProvider = ({ children }: UserProviderProps) => {
 
     let active = true;
     let refreshing = false;
-    const refresh = async (initial = false) => {
+    const isCurrent = () => active && localStorage.getItem(STORAGE_KEYS.TOKEN) === authState.token;
+    const refresh = async () => {
       if (!active || refreshing) return;
       refreshing = true;
       try {
         const freshUser = await getMe();
-        if (!active || localStorage.getItem(STORAGE_KEYS.TOKEN) !== authState.token) return;
+        if (!isCurrent()) return;
         updateUser(freshUser);
         if (freshUser.role !== "admin") {
           queryClient.removeQueries({ queryKey: keys.adminUsers.all });
         }
       } catch {
-        // Keep the existing startup check. The API interceptor handles later 401s.
-        if (initial && active && localStorage.getItem(STORAGE_KEYS.TOKEN) === authState.token) {
-          logout();
+        if (isCurrent()) {
+          // A failed background refresh must not unmount an active workout.
+          setAuthState((prev) => prev.user ? prev : { ...prev, unavailable: true });
         }
       } finally {
         refreshing = false;
@@ -93,7 +83,10 @@ export const UserProvider = ({ children }: UserProviderProps) => {
     };
 
     const interceptor = apiClient.interceptors.response.use(undefined, (error) => {
-      if (error.response?.status === 403 && error.config?.url !== "/users/me") {
+      if (error.response?.status === 401 && isCurrent() &&
+          error.config?.headers?.Authorization === `Bearer ${authState.token}`) {
+        logout();
+      } else if (error.response?.status === 403 && error.config?.url !== "/users/me") {
         void refresh();
       }
       return Promise.reject(error);
@@ -101,19 +94,21 @@ export const UserProvider = ({ children }: UserProviderProps) => {
     const onReturn = () => {
       if (document.visibilityState === "visible") void refresh();
     };
-    void refresh(true);
+    void refresh();
+    window.addEventListener("online", refresh);
     window.addEventListener("focus", onReturn);
     document.addEventListener("visibilitychange", onReturn);
 
     return () => {
       active = false;
       apiClient.interceptors.response.eject(interceptor);
+      window.removeEventListener("online", refresh);
       window.removeEventListener("focus", onReturn);
       document.removeEventListener("visibilitychange", onReturn);
     };
-  }, [authState.token]);
+  }, [authState.token, retryCount]);
 
-  const loading = Boolean(authState.token) && authState.user === null;
+  const loading = Boolean(authState.token) && !authState.user && !authState.unavailable;
 
   return (
     <UserContext.Provider
@@ -123,7 +118,12 @@ export const UserProvider = ({ children }: UserProviderProps) => {
         login,
         updateUser,
         logout,
-        isAuthenticated: !!authState.token,
+        isAuthenticated: Boolean(authState.token && authState.user),
+        sessionUnavailable: Boolean(authState.unavailable),
+        retrySession: () => {
+          setAuthState((prev) => ({ ...prev, unavailable: false }));
+          setRetryCount((count) => count + 1);
+        },
         loading,
       }}
     >

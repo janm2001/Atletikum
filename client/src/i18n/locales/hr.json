@@ -46,6 +46,7 @@
   },
 
   "auth": {
+    "sessionUnavailable": "Trenutačno ne možemo provjeriti prijavu. Provjerite vezu i pokušajte ponovno.",
     "login": {
       "title": "Dobrodošli natrag!",
       "noAccount": "Nemate račun?",

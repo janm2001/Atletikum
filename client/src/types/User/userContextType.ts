@@ -7,5 +7,7 @@ export type UserContextType = {
     updateUser: (userData: User) => void;
     logout: () => void;
     isAuthenticated: boolean;
+    sessionUnavailable: boolean;
+    retrySession: () => void;
     loading: boolean;
 }
