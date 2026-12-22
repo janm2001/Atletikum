@@ -15,6 +15,11 @@ const userChallengeProgressSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    // Bounded by the reading target. Other challenge types need no article list.
+    creditedArticles: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Article" }],
+      default: undefined,
+    },
     completed: {
       type: Boolean,
       default: false,

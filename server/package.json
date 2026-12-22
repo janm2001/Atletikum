@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "jest --verbose",
+    "test:integration": "node --test integration/reliability.js",
     "start": "node index.js",
     "dev": "node --watch index.js",
     "seed:exercises": "node seed/exerciseSeeder.js",
@@ -45,6 +46,7 @@
   },
   "devDependencies": {
     "jest": "^30.2.0",
+    "mongodb-memory-server-core": "^11.6.0",
     "nodemon": "^3.1.14"
   }
 }

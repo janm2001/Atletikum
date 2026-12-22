@@ -10,6 +10,7 @@ const resources = new Set([
 function apiRoute(url) {
   const path = url.split(/[?#]/)[0];
   if (path === "/") return "/";
+  if (path === "/api/cron/streak-expiration") return path;
   const [, api, version, resource, ...parts] = path.split("/");
   if (api !== "api" || version !== "v1" || !resources.has(resource)) return "unmatched";
   const prefix = "/api/v1/" + resource;

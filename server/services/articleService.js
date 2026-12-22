@@ -12,6 +12,8 @@ const {
 } = require("../utils/cloudinaryUploads");
 const AppError = require("../utils/AppError");
 const { ensureResourceExists } = require("../utils/serviceGuards");
+const { runInTransaction } = require("../utils/mongoTransaction");
+const { updateChallengeProgress } = require("./weeklyChallengeService");
 
 const ARTICLE_NOT_FOUND_MESSAGE = "Članak nije pronađen";
 
@@ -443,33 +445,32 @@ const toggleBookmark = async ({ userId, articleId, shouldBookmark }) => {
   return normalizeBookmarkState(bookmark);
 };
 
-const updateReadingProgress = async ({ userId, articleId, payload }) => {
+const updateReadingProgress = async ({ userId, articleId, payload, now = new Date() }) => {
   const progressPercent = Math.max(
     0,
     Math.min(100, Number(payload.progressPercent ?? 0)),
   );
   const isCompleted = progressPercent >= 100 || Boolean(payload.isCompleted);
 
-  const bookmark = await ArticleBookmark.findOneAndUpdate(
-    {
-      user: userId,
-      article: articleId,
-    },
-    {
-      $set: {
-        progressPercent,
-        isCompleted,
-        lastViewedAt: new Date(),
+  const saveBookmark = (session) =>
+    ArticleBookmark.findOneAndUpdate(
+      { user: userId, article: articleId },
+      {
+        // A delayed "opened" request must not undo a completed read.
+        $max: { progressPercent: isCompleted ? 100 : progressPercent, lastViewedAt: now },
+        ...(isCompleted && { $set: { isCompleted: true } }),
       },
-      $setOnInsert: {
-        isBookmarked: false,
-        savedAt: null,
-      },
-    },
-    { returnDocument: "after", upsert: true, runValidators: true },
-  ).lean();
+      { returnDocument: "after", upsert: true, runValidators: true, session },
+    ).lean();
 
-  return normalizeBookmarkState(bookmark);
+  if (!isCompleted) return normalizeBookmarkState(await saveBookmark(null));
+
+  return runInTransaction(async (session) => {
+    ensureResourceExists(await Article.exists({ _id: articleId }).session(session), ARTICLE_NOT_FOUND_MESSAGE);
+    const bookmark = await saveBookmark(session);
+    await updateChallengeProgress({ userId, type: "reading", articleId, session, now });
+    return normalizeBookmarkState(bookmark);
+  });
 };
 
 module.exports = {

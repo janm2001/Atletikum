@@ -30,50 +30,34 @@ const getTodayRange = (now = new Date()) => {
 const checkSameDayActivity = async (userId, session) => {
   const { today, tomorrow } = getTodayRange();
 
-  const [todayWorkout, todayQuiz] = await Promise.all([
-    attachSession(
-      WorkoutLog.exists({
-        user: userId,
-        date: { $gte: today, $lt: tomorrow },
-      }),
-      session,
-    ),
-    attachSession(
-      QuizCompletion.exists({
-        user: userId,
-        completedAt: { $gte: today, $lt: tomorrow },
-      }),
-      session,
-    ),
-  ]);
-
-  return !!(todayWorkout && todayQuiz);
+  const range = { $gte: today, $lt: tomorrow };
+  const workout = await attachSession(WorkoutLog.exists({ user: userId, date: range }), session);
+  if (!workout) return false;
+  return Boolean(await attachSession(
+    QuizCompletion.exists({ user: userId, completedAt: range }),
+    session,
+  ));
 };
 
 const getAchievementContext = async ({ userId, pendingAchievements, session }) => {
   const requirements = getAchievementRequirements(pendingAchievements);
 
-  const [workoutCount, quizCount, quizCompletions, sameDayBoth] =
-    await Promise.all([
-      requirements.needsWorkoutCount
-        ? attachSession(WorkoutLog.countDocuments({ user: userId }), session)
-        : 0,
-      requirements.needsQuizCount
-        ? attachSession(QuizCompletion.countDocuments({ user: userId }), session)
-        : 0,
-      requirements.needsPerfectQuiz
-        ? attachSession(
-            QuizCompletion.find({ user: userId })
-              .sort({ completedAt: -1 })
-              .limit(50)
-              .lean(),
-            session,
-          )
-        : [],
-      requirements.needsSameDayBoth
-        ? checkSameDayActivity(userId, session)
-        : false,
-    ]);
+  // A transaction session supports one in-flight operation at a time.
+  const workoutCount = requirements.needsWorkoutCount
+    ? await attachSession(WorkoutLog.countDocuments({ user: userId }), session)
+    : 0;
+  const quizCount = requirements.needsQuizCount
+    ? await attachSession(QuizCompletion.countDocuments({ user: userId }), session)
+    : 0;
+  const quizCompletions = requirements.needsPerfectQuiz
+    ? await attachSession(
+        QuizCompletion.find({ user: userId }).sort({ completedAt: -1 }).limit(50).lean(),
+        session,
+      )
+    : [];
+  const sameDayBoth = requirements.needsSameDayBoth
+    ? await checkSameDayActivity(userId, session)
+    : false;
 
   return {
     workoutCount,
@@ -108,7 +92,6 @@ const checkAndUnlockAchievements = async (
   });
 
   const newlyUnlocked = [];
-  const ledgerPromises = [];
   let remainingXpBudget = MAX_ACHIEVEMENT_XP_PER_BATCH;
 
   for (const achievement of pendingAchievements) {
@@ -122,63 +105,28 @@ const checkAndUnlockAchievements = async (
     }
 
     const cappedXp = Math.min(achievement.xpReward, remainingXpBudget);
+    const { brainXp, bodyXp } = user;
     applyAchievementReward(user, achievement, cappedXp);
     remainingXpBudget -= cappedXp;
     newlyUnlocked.push(buildUnlockedAchievement(achievement));
 
-    if (cappedXp > 0) {
-      const category = achievement.xpCategory === "brain" ? "brain" :
-        achievement.xpCategory === "body" ? "body" : null;
-
-      if (category) {
-        ledgerPromises.push(
-          recordXpEvent({
-            userId: normalizedUserId,
-            source: "achievement",
-            amount: cappedXp,
-            category,
-            sourceEntityId: achievement._id.toString(),
-            description: `Achievement: ${achievement.title}`,
-            session,
-          }),
-        );
-      } else {
-        const half = Math.floor(cappedXp / 2);
-        const remainder = cappedXp - half;
-        ledgerPromises.push(
-          recordXpEvent({
-            userId: normalizedUserId,
-            source: "achievement",
-            amount: half,
-            category: "brain",
-            sourceEntityId: achievement._id.toString(),
-            description: `Achievement: ${achievement.title}`,
-            session,
-          }),
-        );
-        if (remainder > 0) {
-          ledgerPromises.push(
-            recordXpEvent({
-              userId: normalizedUserId,
-              source: "achievement",
-              amount: remainder,
-              category: "body",
-              sourceEntityId: achievement._id.toString(),
-              description: `Achievement: ${achievement.title}`,
-              session,
-            }),
-          );
-        }
-      }
+    const gains = { brain: user.brainXp - brainXp, body: user.bodyXp - bodyXp };
+    for (const [category, amount] of Object.entries(gains)) {
+      if (amount <= 0) continue;
+      await recordXpEvent({
+        userId: normalizedUserId,
+        source: "achievement",
+        amount,
+        category,
+        sourceEntityId: achievement._id.toString(),
+        description: `Achievement: ${achievement.title}`,
+        session,
+      });
     }
   }
 
   if (newlyUnlocked.length > 0) {
     await saveWithSession(user, session);
-  }
-
-  if (ledgerPromises.length > 0) {
-    await Promise.all(ledgerPromises);
   }
 
   return newlyUnlocked;

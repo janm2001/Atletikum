@@ -29,7 +29,7 @@ const challengeRoutes = require("./routes/challengeRoutes");
 const adminUserRoutes = require("./routes/adminUserRoutes");
 const adminChallengeRoutes = require("./routes/adminChallengeRoutes");
 const weeklyPlanRoutes = require("./routes/weeklyPlanRoutes");
-const { startStreakExpirationJob } = require("./jobs/streakExpirationJob");
+const { expireStreaks, startStreakExpirationJob } = require("./jobs/streakExpirationJob");
 const {
   getClientUrl,
   getMongoUri,
@@ -74,6 +74,16 @@ app.use(hpp());
 app.use(compression());
 
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+
+app.get("/api/cron/streak-expiration", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.get("Authorization") !== `Bearer ${secret}`) {
+    return res.sendStatus(401);
+  }
+  const modifiedCount = await expireStreaks();
+  return res.json({ modifiedCount });
+});
 
 app.use("/api", globalLimiter);
 
@@ -123,7 +133,7 @@ const startServer = async () => {
   console.log("MongoDB povezan!");
 
   if (process.env.NODE_ENV !== "test") {
-    startStreakExpirationJob();
+    startStreakExpirationJob(sentry);
   }
 
   const port = getPort();

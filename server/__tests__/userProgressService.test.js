@@ -1,3 +1,6 @@
+jest.mock("../services/xpLedgerService", () => ({ recordXpEvent: jest.fn() }));
+const { recordXpEvent } = require("../services/xpLedgerService");
+
 jest.mock("../models/User", () => ({
   User: {
     findById: jest.fn(),
@@ -105,6 +108,22 @@ describe("userProgressService", () => {
       },
       newAchievements: [{ key: "streak-3" }],
     });
+  });
+
+  it("waits for the first ledger entry before starting the second on the same session", async () => {
+    User.findById.mockReturnValue(createUser());
+    const session = { id: "split" };
+    const events = [];
+    recordXpEvent.mockImplementation(async ({ category }) => {
+      events.push("start " + category);
+      await Promise.resolve();
+      events.push("finish " + category);
+    });
+    await applyUserProgress({
+      userId: "user-1", brainXp: 25, bodyXp: 25, source: "weekly_challenge", session,
+    });
+    expect(events).toEqual(["start brain", "finish brain", "start body", "finish body"]);
+    for (const [entry] of recordXpEvent.mock.calls) expect(entry.session).toBe(session);
   });
 
   it("avoids unnecessary work when no XP, streak, or achievement updates are requested", async () => {
