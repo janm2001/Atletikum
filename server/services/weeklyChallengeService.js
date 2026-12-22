@@ -5,6 +5,7 @@ const { User } = require("../models/User");
 const { applyUserProgress } = require("./userProgressService");
 const { getLevelFromTotalXp } = require("../utils/leveling");
 const { runInTransaction } = require("../utils/mongoTransaction");
+const { startOfIsoWeek, endOfIsoWeek } = require("../utils/dateUtils");
 const AppError = require("../utils/AppError");
 const { ensureResourceExists } = require("../utils/serviceGuards");
 
@@ -29,24 +30,6 @@ const CHALLENGE_TEMPLATES = [
   },
 ];
 
-const startOfIsoWeek = (date) => {
-  const d = new Date(date);
-  // getDay() returns 0=Sunday, 1=Monday, ... 6=Saturday
-  // ISO week starts on Monday
-  const day = d.getUTCDay();
-  const diffToMonday = day === 0 ? -6 : 1 - day;
-  d.setUTCDate(d.getUTCDate() + diffToMonday);
-  d.setUTCHours(0, 0, 0, 0);
-  return d;
-};
-
-const endOfIsoWeek = (weekStart) => {
-  const d = new Date(weekStart);
-  d.setUTCDate(d.getUTCDate() + 6);
-  d.setUTCHours(23, 59, 59, 999);
-  return d;
-};
-
 const getOrCreateWeeklyChallenges = async (now) => {
   const weekStart = startOfIsoWeek(now);
   const weekEnd = endOfIsoWeek(weekStart);
@@ -70,12 +53,11 @@ const getOrCreateWeeklyChallenges = async (now) => {
   if (toCreate.length > 0) {
     await WeeklyChallenge.insertMany(toCreate, { ordered: false }).catch(
       (err) => {
-        if (
-          err?.code !== 11000 &&
-          err?.writeErrors?.every?.((e) => e?.code === 11000)
-        ) {
-          throw err;
-        }
+        // Mongoose can wrap each unordered bulk error in { err, index }.
+        const duplicatesOnly = err.writeErrors?.length
+          ? err.writeErrors.every((failure) => (failure.code ?? failure.err?.code) === 11000)
+          : err.code === 11000;
+        if (!duplicatesOnly) throw err;
       },
     );
   }
@@ -115,27 +97,34 @@ const getUserChallengeStatus = async ({ userId, now }) => {
   });
 };
 
-const updateChallengeProgress = async ({ userId, type, session = null }) => {
-  const now = new Date();
+const updateChallengeProgress = async ({ userId, type, articleId, session = null, now = new Date() }) => {
+  const reading = type === "reading";
+  if (reading && (!articleId || !session)) {
+    throw new Error("Reading credit requires an article and a transaction");
+  }
   const challenges = await getOrCreateWeeklyChallenges(now);
 
   const challenge = challenges.find((c) => c.type === type);
   if (!challenge) {
+    if (reading) throw new Error("Missing weekly reading challenge");
     return;
   }
 
   const filter = { userId, challengeId: challenge._id };
 
-  // Upserting with completed:false against a completed row would hit its
-  // unique index and abort the entire workout transaction, even if caught.
-  if (session && await UserChallengeProgress.exists({ ...filter, completed: true }).session(session)) {
+  // An upsert against an excluded row would abort the transaction on its unique index.
+  const excluded = reading
+    ? { $or: [{ completed: true }, { creditedArticles: articleId }] }
+    : { completed: true };
+  if (session && await UserChallengeProgress.exists({ ...filter, ...excluded }).session(session)) {
     return;
   }
 
   const progressDoc = await UserChallengeProgress.findOneAndUpdate(
-    { ...filter, completed: false },
+    { ...filter, completed: false, ...(reading && { creditedArticles: { $ne: articleId } }) },
     {
       $inc: { currentCount: 1 },
+      ...(reading && { $addToSet: { creditedArticles: articleId } }),
       $setOnInsert: {
         userId,
         challengeId: challenge._id,

@@ -154,6 +154,15 @@ describe("getOrCreateWeeklyChallenges", () => {
     expect(result).toHaveLength(3);
   });
 
+  it("propagates challenge creation failures unless every error is a duplicate", async () => {
+    WeeklyChallenge.find.mockReturnValue(makeLeanQuery([]));
+    const failure = Object.assign(new Error("Cannot write"), {
+      code: 11000, writeErrors: [{ code: 11000 }, { code: 121 }],
+    });
+    WeeklyChallenge.insertMany.mockRejectedValueOnce(failure);
+    await expect(getOrCreateWeeklyChallenges(WEDNESDAY)).rejects.toBe(failure);
+  });
+
   it("inserts only missing challenge types when some already exist", async () => {
     const existingQuiz = [makeChallenges()[0]];
     WeeklyChallenge.find
