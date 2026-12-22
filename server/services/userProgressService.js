@@ -34,38 +34,10 @@ const recordXpLedgerEntries = async ({
   description,
   session,
 }) => {
-  const entries = [];
-
-  if (brainXp > 0) {
-    entries.push(
-      recordXpEvent({
-        userId,
-        source,
-        amount: brainXp,
-        category: "brain",
-        sourceEntityId,
-        description,
-        session,
-      }),
-    );
-  }
-
-  if (bodyXp > 0) {
-    entries.push(
-      recordXpEvent({
-        userId,
-        source,
-        amount: bodyXp,
-        category: "body",
-        sourceEntityId,
-        description,
-        session,
-      }),
-    );
-  }
-
-  if (entries.length > 0) {
-    await Promise.all(entries);
+  for (const [category, amount] of Object.entries({ brain: brainXp, body: bodyXp })) {
+    if (amount > 0) {
+      await recordXpEvent({ userId, source, amount, category, sourceEntityId, description, session });
+    }
   }
 };
 

@@ -43,14 +43,7 @@ const buildQuizCooldownError = (nextAvailableAt) =>
     { nextAvailableAt },
   );
 
-const buildRetryableQuizReservationConflict = () => {
-  const retryableConflictError = new Error(
-    "Quiz cooldown reservation conflicted with another submission.",
-  );
-  retryableConflictError.code = 112;
-  retryableConflictError.codeName = "WriteConflict";
-  return retryableConflictError;
-};
+class QuizReservationConflict extends Error {}
 
 const reserveQuizAttempt = async ({
   userId,
@@ -65,29 +58,6 @@ const reserveQuizAttempt = async ({
     const legacyCooldownEnd = getQuizCooldownEnd(lastCompletion.completedAt);
 
     if (now < legacyCooldownEnd) {
-      try {
-        await attachSession(
-          QuizCooldown.findOneAndUpdate(
-            { user: userId, article: articleId },
-            {
-              $set: { nextAvailableAt: legacyCooldownEnd },
-              $setOnInsert: {
-                user: userId,
-                article: articleId,
-              },
-            },
-            { returnDocument: "after", upsert: true, runValidators: true },
-          ),
-          session,
-        );
-      } catch (error) {
-        if (error?.code === 11000) {
-          throw buildRetryableQuizReservationConflict();
-        }
-
-        throw error;
-      }
-
       throw buildQuizCooldownError(legacyCooldownEnd);
     }
   }
@@ -122,16 +92,9 @@ const reserveQuizAttempt = async ({
       throw error;
     }
 
-    const existingCooldown = await attachSession(
-      QuizCooldown.findOne({ user: userId, article: articleId }).lean(),
-      session,
-    );
-
-    if (existingCooldown?.nextAvailableAt && now < existingCooldown.nextAvailableAt) {
-      throw buildQuizCooldownError(existingCooldown.nextAvailableAt);
-    }
-
-    throw buildRetryableQuizReservationConflict();
+    // A duplicate key aborts the transaction. Resolve the winning reservation
+    // only after the driver has finished aborting this session.
+    throw new QuizReservationConflict("Quiz already reserved", { cause: error });
   }
 };
 
@@ -254,6 +217,13 @@ const submitQuiz = async ({ userId, articleId, submittedAnswers }) => {
       newAchievements: progress.newAchievements,
       nextAvailableAt,
     };
+  }).catch(async (error) => {
+    if (!(error instanceof QuizReservationConflict)) throw error;
+    const cooldown = await QuizCooldown.findOne({ user: normalizedUserId, article: articleId }).lean();
+    if (cooldown?.nextAvailableAt > new Date()) {
+      throw buildQuizCooldownError(cooldown.nextAvailableAt);
+    }
+    throw new AppError("Predaja kviza je u tijeku. Pokušajte ponovno.", 409);
   });
 };
 

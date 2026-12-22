@@ -39,6 +39,7 @@ jest.mock("../services/xpLedgerService", () => ({
 }));
 
 const { Achievement } = require("../models/Achievement");
+const { recordXpEvent } = require("../services/xpLedgerService");
 const { WorkoutLog } = require("../models/WorkoutLog");
 const { QuizCompletion } = require("../models/QuizCompletion");
 const { getLevelFromTotalXp } = require("../utils/leveling");
@@ -94,6 +95,28 @@ const createPerfectQuizQuery = (value) => ({
 describe("achievementChecker", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it("serializes achievement reads and split rewards with the user save", async () => {
+    const events = [];
+    const operation = (name, value) => async () => {
+      events.push("start " + name);
+      await Promise.resolve();
+      events.push("finish " + name);
+      return value;
+    };
+    Achievement.find.mockReturnValue({ lean: async () => [
+      createAchievement({ id: "w", trigger: "workout_count", threshold: 1, xpReward: 11 }),
+      createAchievement({ id: "q", trigger: "quiz_count", threshold: 1 }),
+    ] });
+    WorkoutLog.countDocuments.mockImplementationOnce(operation("workouts", 1));
+    QuizCompletion.countDocuments.mockImplementationOnce(operation("quizzes", 0));
+    recordXpEvent.mockImplementationOnce(operation("brain")).mockImplementationOnce(operation("body"));
+    saveWithSession.mockImplementationOnce(operation("save"));
+    await checkAndUnlockAchievements("user-1", { user: createUser(), session: {} });
+    expect(events).toEqual(["workouts", "quizzes", "brain", "body", "save"]
+      .flatMap((name) => ["start " + name, "finish " + name]));
+    expect(recordXpEvent.mock.calls.map(([entry]) => entry.amount)).toEqual([5, 6]);
   });
 
   it("skips database progress checks when every achievement is already unlocked", async () => {
