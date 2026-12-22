@@ -199,3 +199,28 @@ Frontend API pozivi koriste `VITE_API_BASE_URL`.
 
 - Lokalni fallback (ako varijabla nije postavljena): `http://localhost:5001/api/v1`
 - Produkcijski primjer: `VITE_API_BASE_URL=https://your-backend-domain/api/v1`
+
+## Provjere prije spajanja
+
+GitHub Actions pokreće provjere za svaki pull request. Za lokalno pokretanje upotrijebite Node.js 24 i pokrenite sljedeće naredbe iz korijena projekta.
+
+```sh
+npm ci
+npm ci --prefix server
+npm ci --prefix client
+npm test --prefix server -- --runInBand
+npm run test:integration --prefix server
+npm run lint --prefix client
+npm test --prefix client
+npm run build --prefix client
+npx playwright install chromium
+npm run test:browser --prefix client
+```
+
+Integracijski testovi pokreću zaseban MongoDB replica set s privremenim podacima. Pri prvom pokretanju preuzimaju MongoDB 8.0.11. Ako je MongoDB već instaliran, postavite `MONGOMS_SYSTEM_BINARY` na putanju do izvršne datoteke `mongod`. Testovi se ne spajaju na bazu iz `MONGO_URI`.
+
+Test u Chromiumu pokreće izgrađenu aplikaciju s lokalnim odgovorima API-ja. Provjerava ostaje li trening spremljen na uređaju nakon prekida veze i može li korisnik ponoviti slanje s istim identifikatorom.
+
+## Istek dnevnog niza
+
+Node poslužitelj provjerava nizove pri pokretanju i svaki dan u 02:00 UTC. Na Vercelu raspored određuje `server/vercel.json`. Prije produkcijske objave u postavkama projekta za backend postavite `CRON_SECRET` na zasebnu nasumičnu vrijednost od barem 16 znakova. Vercel je šalje u zaglavlju `Authorization`. Bez odgovarajuće vrijednosti ruta `GET /api/cron/streak-expiration` vraća 401. Ponovljeno pokretanje ne mijenja već poništene nizove.
