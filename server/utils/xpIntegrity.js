@@ -1,11 +1,14 @@
+const { getLevelFromTotalXp } = require("./leveling");
 const { User } = require("../models/User");
 const { XpLedger } = require("../models/XpLedger");
 
 const XP_ANOMALY_THRESHOLD = 2000;
 const DEFAULT_WINDOW_HOURS = 24;
 
-const checkXpConsistency = async (userId) => {
-  const user = await User.findById(userId).lean();
+const checkXpConsistency = async (userId, session = null) => {
+  const query = User.findById(userId);
+  if (session) query.session(session);
+  const user = await query.lean();
 
   if (!user) {
     return {
@@ -14,7 +17,7 @@ const checkXpConsistency = async (userId) => {
     };
   }
 
-  const ledgerAgg = await XpLedger.aggregate([
+  const aggregate = XpLedger.aggregate([
     { $match: { user: String(userId) } },
     {
       $group: {
@@ -24,6 +27,7 @@ const checkXpConsistency = async (userId) => {
     },
   ]);
 
+  const ledgerAgg = await (session ? aggregate.session(session) : aggregate);
   const ledgerByCategory = {};
   let ledgerTotalXp = 0;
   for (const row of ledgerAgg) {
@@ -33,6 +37,15 @@ const checkXpConsistency = async (userId) => {
 
   const computedTotalXp = user.brainXp + user.bodyXp;
   const discrepancies = [];
+
+  for (const category of ["brain", "body"]) {
+    if ((ledgerByCategory[category] ?? 0) !== user[category + "Xp"]) {
+      discrepancies.push(category + " XP differs from ledger");
+    }
+  }
+  if (user.level != null && user.level !== getLevelFromTotalXp(user.totalXp)) {
+    discrepancies.push("Level differs from total XP");
+  }
 
   if (user.totalXp !== computedTotalXp) {
     discrepancies.push(
@@ -108,7 +121,28 @@ const detectXpAnomalies = async (userId, { windowHours = DEFAULT_WINDOW_HOURS } 
   };
 };
 
+// Read each balance and its ledger at a single point in time without blocking writes.
+const auditXp = async (report) => {
+  let checked = 0;
+  let inconsistent = 0;
+  const session = await User.db.startSession({ snapshot: true });
+  try {
+    for await (const user of User.find().select("_id").session(session).lean().cursor()) {
+      const result = await checkXpConsistency(user._id, session);
+      checked++;
+      if (!result.isConsistent) {
+        inconsistent++;
+        report({ userId: user._id, discrepancies: result.discrepancies });
+      }
+    }
+    return { checked, inconsistent };
+  } finally {
+    await session.endSession();
+  }
+};
+
 module.exports = {
+  auditXp,
   XP_ANOMALY_THRESHOLD,
   DEFAULT_WINDOW_HOURS,
   checkXpConsistency,

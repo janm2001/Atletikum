@@ -5,6 +5,9 @@ const { AUTH_MESSAGES } = require("../utils/authMessages");
 const standardRateLimitOptions = {
   legacyHeaders: false,
   standardHeaders: "draft-6",
+  handler: (req, res, next, options) => res.status(429).json({
+    ...options.message, code: "RATE_LIMITED", retryable: true, requestId: req.requestId,
+  }),
   validate: { xForwardedForHeader: false, forwardedHeader: false },
 };
 

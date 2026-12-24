@@ -7,6 +7,7 @@ const mongoose = require("mongoose");
 const { MongoMemoryReplSet } = require("mongodb-memory-server-core");
 
 process.env.NODE_ENV = "test";
+process.env.TZ = "America/Los_Angeles";
 process.env.JWT_SECRET = randomUUID();
 process.env.CRON_SECRET = randomUUID();
 process.env.ARTICLE_IMAGE_STORAGE = "local";
@@ -24,6 +25,9 @@ const { QuizCompletion } = require("../models/QuizCompletion");
 const { getOrCreateWeeklyChallenges } = require("../services/weeklyChallengeService");
 const { updateReadingProgress } = require("../services/articleService");
 const { startOfUtcDay, addUtcDays } = require("../utils/dateUtils");
+const { ensureIndexes } = require("../migrations/001-integrity-indexes");
+const { auditXp } = require("../utils/xpIntegrity");
+const { getDailyProgress, getWeeklyStats } = require("../services/dailyLimitService");
 const { crons } = require("../vercel.json");
 
 let replica, server, origin;
@@ -60,7 +64,13 @@ async function athlete() {
       headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", ...headers },
       body: JSON.stringify(body),
     });
-    return { ...await response.json(), httpStatus: response.status };
+    const result = await response.json();
+    if (!response.ok) {
+      assert.ok(result.requestId);
+      assert.equal(result.requestId, response.headers.get("x-request-id"));
+      assert.ok(result.code);
+    }
+    return { ...result, httpStatus: response.status };
   };
   return { id, request };
 }
@@ -73,11 +83,19 @@ const article = () => Article.create({
 // Fail after a real write, before the service can commit it.
 function failAfterWrite(t, model) {
   const original = model.collection.findOneAndUpdate;
-  return t.mock.method(model.collection, "findOneAndUpdate", async function (...args) {
+  let injected = false;
+  const fault = t.mock.method(model.collection, "findOneAndUpdate", async function (...args) {
     const result = await original.apply(this, args);
-    if (result) throw new Error("Injected write failure");
+    if (result) {
+      injected = true;
+      throw new Error("Injected write failure");
+    }
     return result;
   });
+  return () => {
+    fault.mock.restore();
+    assert.ok(injected, "expected a failure after the database write");
+  };
 }
 
 test("concurrent completions, retries and late partial progress count a distinct article once", async () => {
@@ -128,11 +146,12 @@ test("reading failures roll back the bookmark and credit and allow a clean retry
   const { id, request } = await athlete();
   const item = await article();
   const complete = () => request("PATCH", "/articles/" + item.id + "/progress", { isCompleted: true });
-  const fault = failAfterWrite(t, UserChallengeProgress);
+  const restore = failAfterWrite(t, UserChallengeProgress);
   const failed = await complete();
-  fault.mock.restore();
+  restore();
   assert.equal(failed.httpStatus, 500);
-  assert.equal(failed.message, "Injected write failure");
+  assert.equal(failed.code, "SERVER_ERROR");
+  assert.equal(failed.retryable, true);
   assert.equal(await ArticleBookmark.countDocuments({ user: id }), 0);
   assert.equal(await UserChallengeProgress.countDocuments({ userId: id }), 0);
   assert.equal((await complete()).httpStatus, 200);
@@ -146,14 +165,15 @@ test("workout rollback covers XP, streak, challenge and plan, then a lost respon
     title: "Training", exercises: [{ exerciseId, sets: 1, reps: "8", rpe: "7", baseXp: 20 }],
   });
   const key = randomUUID();
-  const submit = () => request("POST", "/workout-logs", {
-    workoutId: workout.id, completedExercises: [{ exerciseId, resultValue: 8, loadKg: 52, rpe: 7 }],
+  const submit = (loadKg = 52) => request("POST", "/workout-logs", {
+    workoutId: workout.id, completedExercises: [{ exerciseId, resultValue: 8, loadKg, rpe: 7 }],
   }, { "X-Idempotency-Key": key });
-  const fault = failAfterWrite(t, WeeklyPlan);
+  const restore = failAfterWrite(t, WeeklyPlan);
   const failed = await submit();
-  fault.mock.restore();
+  restore();
   assert.equal(failed.httpStatus, 500);
-  assert.equal(failed.message, "Injected write failure");
+  assert.equal(failed.code, "SERVER_ERROR");
+  assert.equal(failed.retryable, true);
   assert.equal(await WorkoutLog.countDocuments({ user: id }), 0);
   assert.equal(await WeeklyPlan.countDocuments({ userId: id }), 0);
   assert.equal(await UserChallengeProgress.countDocuments({ userId: id }), 0);
@@ -162,7 +182,9 @@ test("workout rollback covers XP, streak, challenge and plan, then a lost respon
   assert.equal(beforeRetry.totalXp, 0);
   assert.equal(beforeRetry.dailyStreak, 0);
 
-  const saved = await submit();
+  const [saved, concurrent] = await Promise.all([submit(), submit()]);
+  assert.equal(concurrent.httpStatus, 201, concurrent.message);
+  assert.equal((await submit(54)).code, "SUBMISSION_CONFLICT");
   assert.equal(saved.httpStatus, 201, saved.message);
   const replay = await submit();
   assert.equal(replay.httpStatus, 201, replay.message);
@@ -195,6 +217,9 @@ test("two simultaneous claims award the final challenge and split bonus exactly 
   const results = await Promise.all([claim(), claim()]);
   for (const result of results) assert.equal(result.httpStatus, 200, result.message);
   assert.equal(results.filter((r) => r.data.allChallengesCompleted.bonusAwarded).length, 1);
+  const replay = await claim();
+  assert.ok(replay.data.claim.claimedAt);
+  for (const result of results) assert.equal(result.data.claim.claimedAt, replay.data.claim.claimedAt);
   const user = await User.findById(id);
   assert.equal(user.brainXp, 25);
   assert.equal(user.bodyXp, last.xpReward + 25);
@@ -218,4 +243,65 @@ test("the configured cron endpoint fails closed and resets only expired streaks 
   assert.equal((await (await run(secret)).json()).modifiedCount, 1);
   assert.equal((await (await run(secret)).json()).modifiedCount, 0);
   assert.equal((await User.findById(id)).dailyStreak, 0);
+});
+
+test("index migration replaces only the legacy workout key and is repeatable", async () => {
+  await WorkoutLog.collection.createIndex({ idempotencyKey: 1 }, { sparse: true, unique: true });
+  await WorkoutLog.collection.dropIndex("user_1_idempotencyKey_1");
+  await assert.rejects(ensureIndexes(), /Missing required/);
+  await ensureIndexes({ apply: true });
+  await ensureIndexes({ apply: true });
+  await ensureIndexes();
+  const indexes = await WorkoutLog.listIndexes();
+  assert.ok(indexes.some((index) => index.name === "user_1_date_-1"));
+  assert.ok(!indexes.some((index) => index.name === "idempotencyKey_1"));
+});
+
+test("quiz retries replay the score, reject changed answers and isolate athletes", async () => {
+  const item = await article();
+  const { id, request } = await athlete();
+  const key = randomUUID();
+  const submit = (send, answer = 0, token = key) => send("POST", "/quiz/" + item.id + "/submit",
+    { submittedAnswers: [answer] }, { "X-Idempotency-Key": token });
+  const [first, second] = await Promise.all([submit(request), submit(request)]);
+  assert.equal(first.httpStatus, 201, first.message);
+  assert.equal(second.httpStatus, 201, second.message);
+  assert.deepEqual(first.data.completion, second.data.completion);
+  assert.deepEqual((await submit(request)).data.completion, first.data.completion);
+  assert.equal((await submit(request, 1)).code, "SUBMISSION_CONFLICT");
+  assert.equal((await submit(request, 0, randomUUID())).code, "QUIZ_COOLDOWN");
+  assert.equal((await submit(request, 0, "bad key")).code, "INVALID_SUBMISSION_KEY");
+  assert.equal((await submit((await athlete()).request)).httpStatus, 201);
+  assert.equal(await QuizCompletion.countDocuments({ user: id }), 1);
+  const entry = await XpLedger.findOne({ user: id }).lean();
+  assert.equal(entry.rewardId, "quiz:" + (await QuizCompletion.findOne({ user: id })).id);
+  delete entry._id;
+  await assert.rejects(XpLedger.create(entry), { code: 11000 });
+});
+
+test("the read-only audit catches swapped category balances with a correct total", async () => {
+  const { id } = await athlete();
+  await User.updateOne({ _id: id }, { brainXp: 10, totalXp: 10 });
+  await XpLedger.create({ user: id, amount: 10, source: "workout", category: "body" });
+  const issues = [];
+  await auditXp((issue) => issues.push(issue));
+  const result = issues.find((issue) => String(issue.userId) === id);
+  assert.equal(result.discrepancies.length, 2);
+  assert.equal((await User.findById(id)).brainXp, 10);
+});
+
+test("daily limits and distinct active days use UTC midnight and ISO Monday", async () => {
+  const { id } = await athlete();
+  const now = new Date("2026-03-30T00:10:00Z");
+  const dates = ["2026-03-29T23:59:59Z", "2026-03-30T00:00:00Z", "2026-03-30T00:02:00Z",
+    "2026-03-31T00:00:00Z"];
+  await WorkoutLog.insertMany(dates.map((date) => ({
+    user: id, workoutId: new mongoose.Types.ObjectId(), date,
+  })));
+  const daily = await getDailyProgress({ userId: id, now });
+  assert.equal(daily.completed, 2);
+  assert.equal(daily.canTrain, false);
+  const week = await getWeeklyStats({ userId: id, now });
+  assert.equal(week.totalSessions, 2);
+  assert.deepEqual(week.completedDays, [1]);
 });

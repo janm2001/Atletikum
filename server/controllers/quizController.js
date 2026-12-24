@@ -15,6 +15,8 @@ exports.submitQuiz = asyncHandler(async (req, res) => {
     userId: req.userId,
     articleId: req.params.articleId,
     submittedAnswers: req.body.submittedAnswers,
+    user: req.user,
+    idempotencyKey: req.get("X-Idempotency-Key"),
   });
 
   res.status(201).json({

@@ -1,6 +1,8 @@
 const mongoose = require("mongoose");
 
 const workoutLogSchema = new mongoose.Schema({
+  idempotencyKey: String,
+  requestHash: String,
   user: { type: String, required: true },
   workoutId: {
     type: mongoose.Schema.Types.ObjectId,
@@ -28,7 +30,6 @@ const workoutLogSchema = new mongoose.Schema({
       isPersonalBest: { type: Boolean, default: false },
     },
   ],
-  idempotencyKey: { type: String, unique: true, sparse: true },
   daySlot: { type: Number, min: 1, max: 5 },
   totalXpGained: { type: Number },
   date: { type: Date, default: Date.now },
@@ -37,6 +38,11 @@ const workoutLogSchema = new mongoose.Schema({
 workoutLogSchema.index({ user: 1, date: -1 });
 workoutLogSchema.index({ user: 1, workoutId: 1, date: -1 });
 workoutLogSchema.index({ user: 1, "completedExercises.exerciseId": 1 });
+
+workoutLogSchema.index(
+  { user: 1, idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: "string" } } },
+);
 
 const WorkoutLog = mongoose.model("WorkoutLog", workoutLogSchema);
 

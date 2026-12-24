@@ -2,6 +2,7 @@ require("dotenv").config();
 const { apiRoute, initSentry } = require("./telemetry");
 const sentry = initSentry();
 
+const { randomUUID } = require("node:crypto");
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
@@ -42,8 +43,13 @@ const path = require("path");
 
 const app = express();
 
+app.use((req, res, next) => {
+  req.requestId = randomUUID();
+  res.set("X-Request-Id", req.requestId);
+  next();
+});
 morgan.token("route", (req) => apiRoute(req.originalUrl));
-app.use(morgan(":method :route :status :response-time ms"));
+app.use(morgan(":res[x-request-id] :method :route :status :response-time ms"));
 
 const trustProxy = getTrustProxy();
 if (trustProxy !== false) {
@@ -66,6 +72,7 @@ app.use(
   cors({
     origin: getClientUrl(),
     credentials: true,
+    exposedHeaders: ["X-Request-Id"],
   }),
 );
 app.use(express.json({ limit: "10kb" }));
@@ -79,7 +86,7 @@ app.get("/api/cron/streak-expiration", async (req, res) => {
   res.set("Cache-Control", "no-store");
   const secret = process.env.CRON_SECRET;
   if (!secret || req.get("Authorization") !== `Bearer ${secret}`) {
-    return res.sendStatus(401);
+    throw new AppError("Neovlašten pristup.", 401);
   }
   const modifiedCount = await expireStreaks();
   return res.json({ modifiedCount });

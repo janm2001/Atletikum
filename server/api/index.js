@@ -8,7 +8,7 @@ let connected = false;
 module.exports = async (req, res) => {
   if (!connected || mongoose.connection.readyState !== 1) {
     validateServerEnvironment();
-    await mongoose.connect(getMongoUri());
+    await mongoose.connect(getMongoUri(), { autoIndex: process.env.NODE_ENV !== "production" });
     connected = true;
   }
   return app(req, res);

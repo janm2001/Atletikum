@@ -13,6 +13,7 @@ const xpLedgerSchema = new mongoose.Schema({
     required: true,
     enum: ["brain", "body"],
   },
+  rewardId: String,
   sourceEntityId: { type: String, default: null },
   description: { type: String, default: "" },
   createdAt: { type: Date, default: Date.now },
@@ -20,6 +21,12 @@ const xpLedgerSchema = new mongoose.Schema({
 
 xpLedgerSchema.index({ user: 1, createdAt: -1 });
 xpLedgerSchema.index({ user: 1, source: 1 });
+
+// Older rows used an article ID for repeatable quiz attempts. Leave them outside this index.
+xpLedgerSchema.index(
+  { user: 1, rewardId: 1, category: 1 },
+  { unique: true, partialFilterExpression: { rewardId: { $type: "string" } } },
+);
 
 const XpLedger = mongoose.model("XpLedger", xpLedgerSchema);
 

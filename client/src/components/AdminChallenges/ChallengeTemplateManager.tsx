@@ -1,3 +1,4 @@
+import { startOfUtcWeek } from "@/utils/utcWeek";
 import { useMemo, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -38,19 +39,14 @@ import {
 } from "@/schema/challengeTemplate.schema";
 
 const getNextMondays = (count: number) => {
-  const today = new Date();
-  const day = today.getDay();
-  const daysToNextMonday = day === 0 ? 1 : day === 1 ? 7 : 8 - day;
+  const thisWeek = startOfUtcWeek(new Date());
   return Array.from({ length: count }, (_, i) => {
-    const monday = new Date(today);
-    monday.setDate(today.getDate() + daysToNextMonday + i * 7);
-    const year = monday.getFullYear();
-    const month = String(monday.getMonth() + 1).padStart(2, "0");
-    const day = String(monday.getDate()).padStart(2, "0");
-    const iso = `${year}-${month}-${day}`;
+    const monday = new Date(thisWeek);
+    monday.setUTCDate(thisWeek.getUTCDate() + (i + 1) * 7);
     return {
-      value: iso,
+      value: monday.toISOString().slice(0, 10),
       label: monday.toLocaleDateString("hr-HR", {
+        timeZone: "UTC",
         day: "2-digit",
         month: "2-digit",
         year: "numeric",

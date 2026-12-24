@@ -16,7 +16,9 @@
     "seed:articles:delete": "node seed/articleSeeder.js --delete",
     "seed:achievements": "node seed/achievementSeeder.js",
     "seed:achievements:delete": "node seed/achievementSeeder.js --delete",
-    "migrate:username-index": "node migrations/migrateUsernameIndex.js"
+    "db:migrate": "node scripts/database.js migrate",
+    "db:verify": "node scripts/database.js verify",
+    "audit:xp": "node scripts/database.js audit"
   },
   "keywords": [],
   "author": "",

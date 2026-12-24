@@ -1,11 +1,11 @@
 const { WorkoutLog } = require("../models/WorkoutLog");
 const { User } = require("../models/User");
-const { startOfIsoWeek, getIsoWeekDay } = require("../utils/dateUtils");
+const { startOfIsoWeek, getIsoWeekDay, startOfUtcDay, addUtcDays } = require("../utils/dateUtils");
 const { attachSession } = require("../utils/mongoTransaction");
 
 const DEFAULT_DAILY_LIMIT = 2;
 
-const getDailyProgress = async ({ userId, session = null }) => {
+const getDailyProgress = async ({ userId, session = null, now = new Date() }) => {
   const user = await attachSession(
     User.findById(userId).select("dailyWorkoutLimit").lean(),
     session
@@ -13,16 +13,11 @@ const getDailyProgress = async ({ userId, session = null }) => {
 
   const limit = user?.dailyWorkoutLimit ?? DEFAULT_DAILY_LIMIT;
 
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
-
-  const todayEnd = new Date();
-  todayEnd.setHours(23, 59, 59, 999);
-
+  const todayStart = startOfUtcDay(now);
   const completedToday = await attachSession(
     WorkoutLog.countDocuments({
       user: userId,
-      date: { $gte: todayStart, $lte: todayEnd },
+      date: { $gte: todayStart, $lt: addUtcDays(todayStart, 1) },
     }),
     session
   );
@@ -35,8 +30,8 @@ const getDailyProgress = async ({ userId, session = null }) => {
   };
 };
 
-const getNextAvailableDaySlot = async ({ userId, session = null }) => {
-  const progress = await getDailyProgress({ userId, session });
+const getNextAvailableDaySlot = async ({ userId, session = null, now = new Date() }) => {
+  const progress = await getDailyProgress({ userId, session, now });
 
   if (!progress.canTrain) {
     return null;
@@ -45,17 +40,17 @@ const getNextAvailableDaySlot = async ({ userId, session = null }) => {
   return progress.completed + 1;
 };
 
-const checkDailyLimitReached = async ({ userId, session = null }) => {
-  const progress = await getDailyProgress({ userId, session });
+const checkDailyLimitReached = async ({ userId, session = null, now = new Date() }) => {
+  const progress = await getDailyProgress({ userId, session, now });
   return !progress.canTrain;
 };
 
-const getWeeklyStats = async ({ userId }) => {
-  const weekStart = startOfIsoWeek(new Date());
+const getWeeklyStats = async ({ userId, now = new Date() }) => {
+  const weekStart = startOfIsoWeek(now);
 
   const logs = await WorkoutLog.find({
     user: userId,
-    date: { $gte: weekStart },
+    date: { $gte: weekStart, $lte: now },
   })
     .select("date")
     .lean();

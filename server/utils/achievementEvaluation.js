@@ -1,5 +1,3 @@
-const { getLevelFromTotalXp } = require("./leveling");
-
 const getUnlockedAchievementIds = (userAchievements = []) =>
   new Set(
     userAchievements
@@ -55,29 +53,11 @@ const didEarnAchievement = (
   }
 };
 
-const applyAchievementReward = (user, achievement, xpOverride) => {
-  const xp = xpOverride !== undefined ? xpOverride : achievement.xpReward;
-
-  if (!Array.isArray(user.achievements)) {
-    user.achievements = [];
-  }
-
-  if (achievement.xpCategory === "brain") {
-    user.brainXp += xp;
-  } else if (achievement.xpCategory === "body") {
-    user.bodyXp += xp;
-  } else {
-    const half = Math.floor(xp / 2);
-    user.brainXp += half;
-    user.bodyXp += xp - half;
-  }
-
-  user.totalXp = user.brainXp + user.bodyXp;
-  user.level = getLevelFromTotalXp(user.totalXp);
-  user.achievements.push({
-    achievement: achievement._id,
-    unlockedAt: new Date(),
-  });
+const splitAchievementXp = (category, xp) => {
+  if (category === "brain") return { brainXp: xp, bodyXp: 0 };
+  if (category === "body") return { brainXp: 0, bodyXp: xp };
+  const brainXp = Math.floor(xp / 2);
+  return { brainXp, bodyXp: xp - brainXp };
 };
 
 const buildUnlockedAchievement = (achievement) => ({
@@ -91,7 +71,7 @@ const buildUnlockedAchievement = (achievement) => ({
 });
 
 module.exports = {
-  applyAchievementReward,
+  splitAchievementXp,
   buildUnlockedAchievement,
   didEarnAchievement,
   filterPendingAchievements,

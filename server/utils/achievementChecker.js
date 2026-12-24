@@ -6,7 +6,7 @@ const { addUtcDays, startOfUtcDay } = require("./dateUtils");
 const { attachSession, saveWithSession } = require("./mongoTransaction");
 const { requireUserId } = require("./userIdentity");
 const {
-  applyAchievementReward,
+  splitAchievementXp,
   buildUnlockedAchievement,
   didEarnAchievement,
   filterPendingAchievements,
@@ -14,7 +14,7 @@ const {
   getUnlockedAchievementIds,
   hasPerfectQuizCompletion,
 } = require("./achievementEvaluation");
-const { recordXpEvent } = require("../services/xpLedgerService");
+const { awardXp } = require("../services/awardXp");
 
 const MAX_ACHIEVEMENT_XP_PER_BATCH = 500;
 
@@ -27,8 +27,8 @@ const getTodayRange = (now = new Date()) => {
   };
 };
 
-const checkSameDayActivity = async (userId, session) => {
-  const { today, tomorrow } = getTodayRange();
+const checkSameDayActivity = async (userId, session, now) => {
+  const { today, tomorrow } = getTodayRange(now);
 
   const range = { $gte: today, $lt: tomorrow };
   const workout = await attachSession(WorkoutLog.exists({ user: userId, date: range }), session);
@@ -39,7 +39,7 @@ const checkSameDayActivity = async (userId, session) => {
   ));
 };
 
-const getAchievementContext = async ({ userId, pendingAchievements, session }) => {
+const getAchievementContext = async ({ userId, pendingAchievements, session, now }) => {
   const requirements = getAchievementRequirements(pendingAchievements);
 
   // A transaction session supports one in-flight operation at a time.
@@ -56,7 +56,7 @@ const getAchievementContext = async ({ userId, pendingAchievements, session }) =
       )
     : [];
   const sameDayBoth = requirements.needsSameDayBoth
-    ? await checkSameDayActivity(userId, session)
+    ? await checkSameDayActivity(userId, session, now)
     : false;
 
   return {
@@ -69,7 +69,7 @@ const getAchievementContext = async ({ userId, pendingAchievements, session }) =
 
 const checkAndUnlockAchievements = async (
   userId,
-  { session = null, user: existingUser = null } = {},
+  { session = null, user: existingUser = null, now = new Date() } = {},
 ) => {
   const normalizedUserId = requireUserId({ userId });
   const user =
@@ -88,6 +88,7 @@ const checkAndUnlockAchievements = async (
   const achievementContext = await getAchievementContext({
     userId: normalizedUserId,
     pendingAchievements,
+    now,
     session,
   });
 
@@ -105,24 +106,19 @@ const checkAndUnlockAchievements = async (
     }
 
     const cappedXp = Math.min(achievement.xpReward, remainingXpBudget);
-    const { brainXp, bodyXp } = user;
-    applyAchievementReward(user, achievement, cappedXp);
+    await awardXp({
+      user,
+      userId: normalizedUserId,
+      ...splitAchievementXp(achievement.xpCategory, cappedXp),
+      source: "achievement",
+      sourceEntityId: achievement._id.toString(),
+      description: "Achievement: " + achievement.title,
+      session,
+    });
+    user.achievements ??= [];
+    user.achievements.push({ achievement: achievement._id, unlockedAt: now });
     remainingXpBudget -= cappedXp;
     newlyUnlocked.push(buildUnlockedAchievement(achievement));
-
-    const gains = { brain: user.brainXp - brainXp, body: user.bodyXp - bodyXp };
-    for (const [category, amount] of Object.entries(gains)) {
-      if (amount <= 0) continue;
-      await recordXpEvent({
-        userId: normalizedUserId,
-        source: "achievement",
-        amount,
-        category,
-        sourceEntityId: achievement._id.toString(),
-        description: `Achievement: ${achievement.title}`,
-        session,
-      });
-    }
   }
 
   if (newlyUnlocked.length > 0) {

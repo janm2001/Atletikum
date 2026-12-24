@@ -17,9 +17,7 @@ const getQuizCooldownEnd = (completedAt) => {
 };
 
 const getRevisionEligibilityCutoff = (now = new Date()) => {
-  const cutoff = new Date(now);
-  cutoff.setDate(cutoff.getDate() - QUIZ_REVISION_ELIGIBILITY_DAYS);
-  return cutoff;
+  return addUtcDays(now, -QUIZ_REVISION_ELIGIBILITY_DAYS);
 };
 
 const buildRevisionEligibilityFilter = ({ userId, now = new Date() }) => ({

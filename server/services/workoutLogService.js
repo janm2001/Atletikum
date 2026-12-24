@@ -1,3 +1,4 @@
+const { runSubmission, submissionConflict } = require("../utils/submission");
 const { WorkoutLog } = require("../models/WorkoutLog");
 const { Workout } = require("../models/Workout");
 const AppError = require("../utils/AppError");
@@ -9,7 +10,6 @@ const {
 const {
   attachSession,
   createWithSession,
-  runInTransaction,
 } = require("../utils/mongoTransaction");
 const { requireUserId } = require("../utils/userIdentity");
 const { sanitizeUser } = require("../utils/sanitizeUser");
@@ -65,29 +65,23 @@ const getLatestWorkoutLog = async ({ userId, user, workoutId }) => {
 const createWorkoutLog = async ({ user, userId, payload, idempotencyKey }) => {
   const normalizedUserId = requireUserId({ userId, user });
   const { workoutId, completedExercises } = payload;
+  const now = new Date();
 
-  return runInTransaction(async (session) => {
-    if (idempotencyKey) {
-      const existingLog = await attachSession(
-        WorkoutLog.findOne({ idempotencyKey, user: normalizedUserId }).lean(),
-        session,
-      );
-      if (existingLog) {
-        if (String(existingLog.workoutId) !== String(workoutId)) {
-          throw new AppError("Ključ spremanja pripada drugom treningu.", 409);
-        }
-        return {
-          workoutLog: existingLog,
-          user: sanitizeUser(user),
-          newAchievements: [],
-          totalXpGained: existingLog.totalXpGained ?? 0,
-          personalBests: (existingLog.completedExercises ?? []).filter(
-            (exercise) => exercise.isPersonalBest,
-          ),
-        };
-      }
-    }
+  const replay = (log, currentUser = user) => {
+    // Logs from before request hashing can only be checked by workout ID.
+    if (String(log.workoutId) !== String(workoutId)) throw submissionConflict();
+    return {
+      workoutLog: log,
+      user: sanitizeUser(currentUser),
+      newAchievements: [],
+      totalXpGained: log.totalXpGained ?? 0,
+      personalBests: (log.completedExercises ?? []).filter((exercise) => exercise.isPersonalBest),
+    };
+  };
 
+  return runSubmission({
+    Model: WorkoutLog, userId: normalizedUserId, key: idempotencyKey, payload, replay,
+  }, async (session, receipt) => {
     const workoutDoc = await attachSession(
       Workout.findById(workoutId).lean(),
       session,
@@ -98,7 +92,7 @@ const createWorkoutLog = async ({ user, userId, payload, idempotencyKey }) => {
       WorkoutLog.exists({
         user: normalizedUserId,
         workoutId: workoutDoc._id,
-        date: { $gte: new Date(Date.now() - DUPLICATE_WINDOW_MS) },
+        date: { $gte: new Date(now.getTime() - DUPLICATE_WINDOW_MS) },
       }),
       session,
     );
@@ -110,6 +104,7 @@ const createWorkoutLog = async ({ user, userId, payload, idempotencyKey }) => {
     }
 
     const dailyLimitReached = await checkDailyLimitReached({
+      now,
       userId: normalizedUserId,
       session,
     });
@@ -117,10 +112,12 @@ const createWorkoutLog = async ({ user, userId, payload, idempotencyKey }) => {
       throw new AppError(
         "Dosegnuli ste dnevni limit treninga. Nastavite sutra!",
         429,
+        { code: "DAILY_WORKOUT_LIMIT_REACHED" },
       );
     }
 
     const daySlot = await getNextAvailableDaySlot({
+      now,
       userId: normalizedUserId,
       session,
     });
@@ -191,8 +188,9 @@ const createWorkoutLog = async ({ user, userId, payload, idempotencyKey }) => {
         requiredLevel: workoutDoc.requiredLevel,
         completedExercises: completedWithPersonalBests,
         totalXpGained: xpGain,
+        date: now,
         daySlot,
-        ...(idempotencyKey ? { idempotencyKey } : {}),
+        ...receipt,
       },
       session,
     );
@@ -205,6 +203,7 @@ const createWorkoutLog = async ({ user, userId, payload, idempotencyKey }) => {
     });
 
     const progress = await applyUserProgress({
+      now,
       userId: normalizedUserId,
       bodyXp: xpGain,
       shouldUpdateStreak: true,
@@ -216,12 +215,13 @@ const createWorkoutLog = async ({ user, userId, payload, idempotencyKey }) => {
     });
 
     await updateChallengeProgress({
+      now,
       userId: normalizedUserId,
       type: "workout",
       session,
     });
 
-    const loggedAt = workoutLog.date ?? new Date();
+    const loggedAt = workoutLog.date ?? now;
     await markDayComplete({
       userId: normalizedUserId,
       user,

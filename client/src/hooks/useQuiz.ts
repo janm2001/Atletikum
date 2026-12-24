@@ -33,7 +33,7 @@ export const useSubmitQuiz = () => {
   return useMutation<
     QuizSubmitResult,
     Error,
-    { articleId: string; submittedAnswers: number[] }
+    { articleId: string; submittedAnswers: number[]; idempotencyKey: string }
   >({
     mutationFn: submitQuiz,
     onSuccess: async (result, variables) => {

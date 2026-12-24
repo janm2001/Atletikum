@@ -55,6 +55,7 @@ describe("xpLedgerService", () => {
           source: "quiz",
           amount: 50,
           category: "brain",
+          rewardId: "quiz:article-1",
           sourceEntityId: "article-1",
           description: "Quiz passed: 2/2",
         },

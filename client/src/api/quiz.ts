@@ -13,9 +13,11 @@ export async function getQuizStatus(articleId: string): Promise<QuizStatus> {
 
 export async function submitQuiz({
     articleId,
+    idempotencyKey,
     submittedAnswers,
 }: {
     articleId: string;
+    idempotencyKey: string;
     submittedAnswers: number[];
 }): Promise<QuizSubmitResult> {
     const { data } = await apiClient.post<QuizSubmitResult>(
@@ -23,6 +25,7 @@ export async function submitQuiz({
         {
             submittedAnswers,
         },
+        { headers: { "X-Idempotency-Key": idempotencyKey } },
     );
     return data;
 }

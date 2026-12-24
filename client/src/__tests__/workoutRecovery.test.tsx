@@ -147,8 +147,11 @@ describe("workout recovery", () => {
     expect(inputs()).toEqual(["", "10", "6"]);
   });
 
-  it("preserves the final payload through a server error, reload and retry", async () => {
-    post.mockRejectedValueOnce({ isAxiosError: true, response: { status: 503 } });
+  it.each([
+    { status: 503 },
+    { status: 429, data: { code: "RATE_LIMITED", retryable: true } },
+  ])("preserves the final payload through $status, reload and retry", async (response) => {
+    post.mockRejectedValueOnce({ isAxiosError: true, response });
     open();
     await screen.findByText("Set 1");
     enterSet();

@@ -1,3 +1,5 @@
+const { runSubmission } = require("../utils/submission");
+const { sanitizeUser } = require("../utils/sanitizeUser");
 const { QuizCompletion } = require("../models/QuizCompletion");
 const { QuizCooldown } = require("../models/QuizCooldown");
 const { Article } = require("../models/Article");
@@ -6,15 +8,10 @@ const {
   buildRevisionEligibilityFilter,
   getQuizCooldownEnd,
   selectRandomEligibleRevisionCompletion,
-  getCooldownDays,
-  getNextCooldownLevel,
-  getXpMultiplier,
-  MASTERY_THRESHOLD,
 } = require("../utils/quizTiming");
 const {
   attachSession,
   createWithSession,
-  runInTransaction,
 } = require("../utils/mongoTransaction");
 const { scoreQuizSubmission } = require("../utils/quizScoring");
 const { requireUserId } = require("../utils/userIdentity");
@@ -40,7 +37,7 @@ const buildQuizCooldownError = (nextAvailableAt) =>
   new AppError(
     `Kviz možete ponoviti nakon ${nextAvailableAt.toLocaleDateString("hr-HR")}`,
     429,
-    { nextAvailableAt },
+    { nextAvailableAt, code: "QUIZ_COOLDOWN" },
   );
 
 class QuizReservationConflict extends Error {}
@@ -149,10 +146,20 @@ const scoreSubmission = ({ quiz, submittedAnswers }) => {
   }
 };
 
-const submitQuiz = async ({ userId, articleId, submittedAnswers }) => {
+const submitQuiz = async ({ userId, user, articleId, submittedAnswers, idempotencyKey }) => {
   const normalizedUserId = requireUserId({ userId });
 
-  return runInTransaction(async (session) => {
+  const now = new Date();
+  const replay = ({ score, totalQuestions, xpGained, completedAt, passed }, currentUser = user) => ({
+    completion: { score, totalQuestions, xpGained, completedAt, passed },
+    user: sanitizeUser(currentUser),
+    newAchievements: [],
+    nextAvailableAt: getQuizCooldownEnd(completedAt),
+  });
+  return runSubmission({
+    Model: QuizCompletion, userId: normalizedUserId, key: idempotencyKey,
+    payload: { articleId, submittedAnswers }, replay,
+  }, async (session, receipt) => {
     const article = await attachSession(Article.findById(articleId).lean(), session);
 
     if (!article || !Array.isArray(article.quiz) || article.quiz.length === 0) {
@@ -165,7 +172,6 @@ const submitQuiz = async ({ userId, articleId, submittedAnswers }) => {
       session,
     });
 
-    const now = new Date();
     const nextAvailableAt = await reserveQuizAttempt({
       userId: normalizedUserId,
       articleId,
@@ -183,6 +189,8 @@ const submitQuiz = async ({ userId, articleId, submittedAnswers }) => {
       {
         user: normalizedUserId,
         article: articleId,
+        ...receipt,
+        completedAt: now,
         score: quizResult.score,
         totalQuestions: quizResult.totalQuestions,
         xpGained: quizResult.xpGained,
@@ -193,17 +201,18 @@ const submitQuiz = async ({ userId, articleId, submittedAnswers }) => {
     );
 
     const progress = await applyUserProgress({
+      now,
       userId: normalizedUserId,
       brainXp: quizResult.xpGained,
       shouldUpdateStreak: quizResult.passed,
       shouldUnlockAchievements: quizResult.passed,
       session,
       source: "quiz",
-      sourceEntityId: articleId,
+      sourceEntityId: completion._id,
       description: `Quiz ${quizResult.passed ? "passed" : "failed"}: ${quizResult.score}/${quizResult.totalQuestions}`,
     });
 
-    await updateChallengeProgress({ userId: normalizedUserId, type: "quiz", session });
+    await updateChallengeProgress({ userId: normalizedUserId, type: "quiz", session, now });
 
     return {
       completion: {

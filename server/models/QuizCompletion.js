@@ -1,6 +1,8 @@
 const mongoose = require("mongoose");
 
 const quizCompletionSchema = new mongoose.Schema({
+  idempotencyKey: String,
+  requestHash: String,
   user: { type: String, required: true },
   article: {
     type: mongoose.Schema.Types.ObjectId,
@@ -18,6 +20,11 @@ const quizCompletionSchema = new mongoose.Schema({
 quizCompletionSchema.index({ user: 1, article: 1 });
 quizCompletionSchema.index({ user: 1, completedAt: -1 });
 quizCompletionSchema.index({ user: 1, article: 1, completedAt: -1 });
+
+quizCompletionSchema.index(
+  { user: 1, idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: "string" } } },
+);
 
 const QuizCompletion = mongoose.model("QuizCompletion", quizCompletionSchema);
 
