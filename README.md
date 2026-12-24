@@ -230,9 +230,23 @@ Integracijski testovi pokreću zaseban MongoDB replica set s privremenim podacim
 
 Test u Chromiumu pokreće izgrađenu aplikaciju s lokalnim odgovorima API-ja. Provjerava ostaje li trening spremljen na uređaju nakon prekida veze i može li korisnik ponoviti slanje s istim identifikatorom.
 
+## Redis i katalog vježbi
+
+Bez `REDIS_URL` sve se čita iz MongoDB-a. Za uključivanje predmemorije postavite `REDIS_URL` na adresu Redis poslužitelja (`rediss://` za TLS). Odaberite različit `CACHE_NAMESPACE` za svaku bazu koja dijeli Redis i isti naziv za sve instance API-ja i skripte za tu bazu. Zadana vrijednost je `NODE_ENV`.
+
+Predmemorira se samo zajednički popis vježbi na najviše 60 sekundi. Promjene vježbi kroz API ili skriptu za unos brišu spremljeni popis. Redis mora podržavati `GET`, `SET`, `DEL` i `EVAL`. Ako Redis ne odgovara, API nastavlja raditi s MongoDB-om. Ako brisanje ne uspije, stari podaci mogu ostati do isteka predmemorije. Za isključivanje uklonite `REDIS_URL` i ponovno pokrenite API.
+
+CI koristi Redis 7. Za lokalnu provjeru postavite `TEST_REDIS_URL` na zasebnu testnu instancu i pokrenite `npm run test:redis --prefix server`. Test koristi nasumičan naziv ključa i ne čita produkcijski `REDIS_URL`.
+
 ## Istek dnevnog niza
 
 Node poslužitelj provjerava nizove pri pokretanju i svaki dan u 02:00 UTC. Na Vercelu raspored određuje `server/vercel.json`. Prije produkcijske objave u postavkama projekta za backend postavite `CRON_SECRET` na zasebnu nasumičnu vrijednost od barem 16 znakova. Vercel je šalje u zaglavlju `Authorization`. Bez odgovarajuće vrijednosti ruta `GET /api/cron/streak-expiration` vraća 401. Ponovljeno pokretanje ne mijenja već poništene nizove.
+
+### Zasebni proces za istek nizova
+
+Zadani način rada je `STREAK_SCHEDULER=default`. Za izdvajanje zadatka pokrenite jednu stalnu instancu naredbom `npm run worker --prefix server` s varijablama `STREAK_SCHEDULER=worker`, `NODE_ENV` i istim `MONGO_URI` kao API. Po želji dodajte `SENTRY_DSN`. Proces ne otvara HTTP port i ne zahtijeva Redis. Uključite automatsko ponovno pokretanje procesa na platformi za hosting.
+
+Nakon prve poruke `[StreakExpirationJob] Reset` postavite `STREAK_SCHEDULER=worker` i na API-ju. Time se isključuje ugrađeni raspored, a autorizirani Vercel poziv vraća 204 bez izmjena. Proces provjerava nizove pri pokretanju i u 02:00 UTC. Nakon pogreške ponavlja pokušaj za 5 pa za 30 sekundi. Pratite dnevnu poruku i greške u Sentryju. Za povratak prvo vratite API na `default`, zatim zaustavite zasebni proces.
 
 ## Integritet podataka i nadogradnja baze
 

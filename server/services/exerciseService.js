@@ -1,8 +1,9 @@
+const { listExercises, invalidateExercises } = require("../modules/catalog/exerciseCache.ts");
 const { Exercise } = require("../models/Exercise");
 const { ensureResourceExists } = require("../utils/serviceGuards");
 
 const getAllExercises = async () => {
-  return Exercise.find().sort({ createdAt: -1 }).lean();
+  return listExercises(async () => Exercise.find().sort({ createdAt: -1 }).lean());
 };
 
 const getExerciseById = async (exerciseId) => {
@@ -13,17 +14,21 @@ const getExerciseById = async (exerciseId) => {
 };
 
 const createExercise = async (payload) => {
-  return Exercise.create(payload);
+  const created = await Exercise.create(payload);
+  await invalidateExercises();
+  return created;
 };
 
 const updateExercise = async (exerciseId, payload) => {
-  return ensureResourceExists(
+  const updated = ensureResourceExists(
     await Exercise.findByIdAndUpdate(exerciseId, payload, {
       returnDocument: "after",
       runValidators: true,
     }),
     "Exercise not found",
   );
+  await invalidateExercises();
+  return updated;
 };
 
 const deleteExercise = async (exerciseId) => {
@@ -31,6 +36,7 @@ const deleteExercise = async (exerciseId) => {
     await Exercise.findByIdAndDelete(exerciseId),
     "Exercise not found",
   );
+  await invalidateExercises();
 };
 
 module.exports = {

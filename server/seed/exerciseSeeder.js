@@ -1,3 +1,4 @@
+const { invalidateExercises } = require("../modules/catalog/exerciseCache.ts");
 require("dotenv").config();
 const mongoose = require("mongoose");
 const { Exercise } = require("../models/Exercise");
@@ -419,6 +420,7 @@ const importData = async () => {
 
     await Exercise.deleteMany();
     await Exercise.insertMany(exercisesWithMappedImages);
+    await invalidateExercises();
     console.log("Exercise seed imported successfully.");
     process.exit(0);
   } catch (err) {
@@ -430,6 +432,7 @@ const importData = async () => {
 const deleteData = async () => {
   try {
     await Exercise.deleteMany();
+    await invalidateExercises();
     console.log("Exercise seed deleted successfully.");
     process.exit(0);
   } catch (err) {

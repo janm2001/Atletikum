@@ -15,6 +15,11 @@ concurrency:
 
 jobs:
   server:
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 2s --health-retries 10
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -33,6 +38,9 @@ jobs:
       - run: npm run typecheck
       - run: npm test -- --runInBand
       - run: npm run test:integration
+      - run: npm run test:redis
+        env:
+          TEST_REDIS_URL: redis://127.0.0.1:6379
 
   client:
     runs-on: ubuntu-24.04

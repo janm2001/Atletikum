@@ -7,6 +7,8 @@ const mongoose = require("mongoose");
 const { MongoMemoryReplSet } = require("mongodb-memory-server-core");
 
 process.env.NODE_ENV = "test";
+process.env.STREAK_SCHEDULER = "default";
+process.env.REDIS_URL = "";
 process.env.TZ = "America/Los_Angeles";
 process.env.JWT_SECRET = randomUUID();
 process.env.CRON_SECRET = randomUUID();
@@ -246,9 +248,40 @@ test("the configured cron endpoint fails closed and resets only expired streaks 
   await User.updateOne({ _id: id }, { dailyStreak: 7, lastActivityDate: yesterday });
   assert.equal((await (await run(secret)).json()).modifiedCount, 0);
   await User.updateOne({ _id: id }, { lastActivityDate: new Date(yesterday.getTime() - 1) });
+  process.env.STREAK_SCHEDULER = "worker";
+  try {
+    assert.equal((await run("invalid")).status, 401);
+    assert.equal((await run(secret)).status, 204);
+    assert.equal((await User.findById(id)).dailyStreak, 7);
+  } finally {
+    process.env.STREAK_SCHEDULER = "default";
+  }
   assert.equal((await (await run(secret)).json()).modifiedCount, 1);
   assert.equal((await (await run(secret)).json()).modifiedCount, 0);
   assert.equal((await User.findById(id)).dailyStreak, 0);
+});
+
+test("the dedicated worker catches up against the isolated database on startup", async t => {
+  const { spawn } = require("node:child_process");
+  const { setTimeout: delay } = require("node:timers/promises");
+  const { id } = await athlete();
+  await User.updateOne({ _id: id }, { dailyStreak: 7, lastActivityDate: addUtcDays(startOfUtcDay(), -3) });
+  const worker = spawn(process.execPath, [require.resolve("../worker")], {
+    env: { ...process.env, STREAK_SCHEDULER: "worker", MONGO_URI: replica.getUri("reliability") },
+    stdio: "ignore",
+    windowsHide: true,
+  });
+  const exited = once(worker, "exit");
+  t.after(async () => {
+    worker.kill();
+    await exited;
+  });
+  for (let attempt = 0; attempt < 100; attempt++) {
+    assert.equal(worker.exitCode, null, "worker exited during startup");
+    if ((await User.findById(id)).dailyStreak === 0) return;
+    await delay(100);
+  }
+  assert.fail("worker did not reset the expired streak");
 });
 
 test("index migration replaces only the legacy workout key and is repeatable", async () => {

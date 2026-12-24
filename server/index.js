@@ -34,6 +34,7 @@ const { expireStreaks, startStreakExpirationJob } = require("./jobs/streakExpira
 const {
   getClientUrl,
   getMongoUri,
+  usesDedicatedWorker,
   getPort,
   getTrustProxy,
   validateServerEnvironment,
@@ -88,6 +89,7 @@ app.get("/api/cron/streak-expiration", async (req, res) => {
   if (!secret || req.get("Authorization") !== `Bearer ${secret}`) {
     throw new AppError("Neovlašten pristup.", 401);
   }
+  if (usesDedicatedWorker()) return res.status(204).end();
   const modifiedCount = await expireStreaks();
   return res.json({ modifiedCount });
 });
@@ -139,7 +141,7 @@ const startServer = async () => {
   });
   console.log("MongoDB povezan!");
 
-  if (process.env.NODE_ENV !== "test") {
+  if (process.env.NODE_ENV !== "test" && !usesDedicatedWorker()) {
     startStreakExpirationJob(sentry);
   }
 
@@ -156,6 +158,7 @@ if (require.main === module) {
       const shutdown = async (signal) => {
         console.log(`${signal} primljen, gašenje servera...`);
         server.close(async () => {
+          require("./modules/catalog/exerciseCache.ts").closeCache();
           await mongoose.connection.close();
           await sentry?.close(2000);
           console.log("Server ugašen.");
