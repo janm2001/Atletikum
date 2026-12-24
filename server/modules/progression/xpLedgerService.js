@@ -1,5 +1,5 @@
-const { XpLedger } = require("../models/XpLedger");
-const { createWithSession } = require("../utils/mongoTransaction");
+const { XpLedger } = require("../../models/XpLedger");
+const { createWithSession } = require("../../utils/mongoTransaction");
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;

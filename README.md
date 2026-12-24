@@ -193,6 +193,14 @@ Animirani ekran slavlja nakon završenog treninga ili kviza:
 
 ---
 
+### Spremanje treninga bez mreže
+
+Već otvoren trening može se završiti i nakon prekida veze. Izmjene se odmah spremaju u `localStorage`. Pri završetku se serije i ključ zahtjeva spremaju u IndexedDB prije slanja. Red čekanja odvojen je po korisniku i ne sadrži token. Ako IndexedDB nije dostupan, pokušajte ponovno ručno iz lokalnog nacrta.
+
+Aplikacija pokušava poslati trening nakon provjere prijave, pri povratku veze i svake minute dok je otvorena. Nepotvrđeni zahtjev zadržava isti ključ i nakon 24 sata. Nakon konačnog odbijanja podaci se vraćaju na uređivanje. Ako već postoji noviji nacrt istog treninga, stariji čeka dok se ne oslobodi mjesto.
+
+Za otvaranje aplikacije i učitavanje treninga potrebna je mreža. Dnevna ograničenja i datum zapisa određuju se na poslužitelju pri prvom uspješnom spremanju (UTC).
+
 ## API konfiguracija
 
 Frontend API pozivi koriste `VITE_API_BASE_URL`.
@@ -202,12 +210,13 @@ Frontend API pozivi koriste `VITE_API_BASE_URL`.
 
 ## Provjere prije spajanja
 
-GitHub Actions pokreće provjere za svaki pull request. Za lokalno pokretanje upotrijebite Node.js 24 i pokrenite sljedeće naredbe iz korijena projekta.
+GitHub Actions pokreće provjere za svaki pull request. Poslužitelj izravno učitava TypeScript datoteke iz modula za treninge i napredak. Za lokalno pokretanje upotrijebite Node.js 24 i pokrenite sljedeće naredbe iz korijena projekta.
 
 ```sh
 npm ci
 npm ci --prefix server
 npm ci --prefix client
+npm run typecheck --prefix server
 npm test --prefix server -- --runInBand
 npm run test:integration --prefix server
 npm run lint --prefix client

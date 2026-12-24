@@ -31,6 +31,7 @@ export async function getWorkoutLogs(params: GetWorkoutLogsParams = {}): Promise
 export type CreateWorkoutLogParams = {
     payload: WorkoutLogPayload;
     idempotencyKey?: string;
+    userId?: string;
 };
 
 export async function getLatestWorkoutLog(
@@ -50,6 +51,7 @@ export async function getLatestWorkoutLog(
 export async function createWorkoutLog({
     payload,
     idempotencyKey,
+    userId,
 }: CreateWorkoutLogParams): Promise<CreateWorkoutLogResult> {
     const parsedPayload = workoutLogSchema.safeParse(payload);
 
@@ -60,6 +62,7 @@ export async function createWorkoutLog({
     }
 
     const headers: Record<string, string> = {};
+    if (userId) headers["X-Workout-Owner"] = userId;
     if (idempotencyKey) {
         headers["X-Idempotency-Key"] = idempotencyKey;
     }
@@ -71,7 +74,7 @@ export async function createWorkoutLog({
     );
 
     const saved = data.data.workoutLog;
-    if (!saved?._id || saved.workoutId !== payload.workoutId ||
+    if ((userId && saved?.user && saved.user !== userId) || !saved?._id || saved.workoutId !== payload.workoutId ||
         (idempotencyKey && saved.idempotencyKey !== idempotencyKey)) {
         throw new Error("Unconfirmed workout save");
     }

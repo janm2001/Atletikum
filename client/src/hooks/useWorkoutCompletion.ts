@@ -1,7 +1,9 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCreateWorkoutLog } from "@/hooks/useWorkoutLogs";
+import type { WorkoutDraft } from "@/types/Workout/workoutDraft";
 import { useUser } from "@/hooks/useUser";
+import { STORAGE_KEYS } from "@/constants/storageKeys";
 import type { CelebrationState } from "@/types/Celebration/celebration";
 import {
   getExerciseId,
@@ -9,7 +11,6 @@ import {
   type Workout,
 } from "@/types/Workout/workout";
 import type {
-  CompletedExercisePayload,
   CreateWorkoutLogResult,
 } from "@/types/WorkoutLog/workoutLog";
 import { persistCelebrationState } from "@/utils/flowSessionStorage";
@@ -47,23 +48,25 @@ export const useWorkoutCompletion = ({
   workout,
 }: UseWorkoutCompletionParams) => {
   const navigate = useNavigate();
-  const { updateUser } = useUser();
+  const { token } = useUser();
   const createWorkoutLogMutation = useCreateWorkoutLog();
 
-  const completeWorkout = useCallback(
-    async (completedExercises: CompletedExercisePayload[], idempotencyKey: string) => {
-      const result = await createWorkoutLogMutation.mutateAsync({
-        payload: { workoutId: workout._id, completedExercises },
-        idempotencyKey,
-      });
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
-      if (result.user) updateUser(result.user);
+  const completeWorkout = useCallback(
+    async (draft: WorkoutDraft) => {
+      const result = await createWorkoutLogMutation.mutateAsync({ draft });
+      if (!mounted.current || (token && localStorage.getItem(STORAGE_KEYS.TOKEN) !== token)) return;
 
       const celebrationState = buildWorkoutCelebrationState(workout, result);
       persistCelebrationState(celebrationState);
       navigate("/slavlje", { replace: true, state: celebrationState });
     },
-    [createWorkoutLogMutation, navigate, updateUser, workout],
+    [createWorkoutLogMutation, navigate, token, workout],
   );
 
   return { completeWorkout, isSubmitting: createWorkoutLogMutation.isPending };

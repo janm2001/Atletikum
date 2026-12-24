@@ -2,7 +2,7 @@ require("dotenv").config();
 const mongoose = require("mongoose");
 const { getMongoUri } = require("../config/env");
 const { ensureIndexes } = require("../migrations/001-integrity-indexes");
-const { auditXp } = require("../utils/xpIntegrity");
+const { auditXp } = require("../modules/progression/xpIntegrity");
 
 async function main(command) {
   await mongoose.connect(getMongoUri(), { autoIndex: false, autoCreate: false });

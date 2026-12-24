@@ -19,7 +19,7 @@ jest.mock("../models/Article", () => ({
   },
 }));
 
-jest.mock("../services/userProgressService", () => ({
+jest.mock("../modules/progression/userProgressService", () => ({
   applyUserProgress: jest.fn(),
 }));
 
@@ -36,7 +36,7 @@ jest.mock("../utils/mongoTransaction", () => ({
 const { QuizCompletion } = require("../models/QuizCompletion");
 const { QuizCooldown } = require("../models/QuizCooldown");
 const { Article } = require("../models/Article");
-const { applyUserProgress } = require("../services/userProgressService");
+const { applyUserProgress } = require("../modules/progression/userProgressService");
 const {
   createWithSession,
   runInTransaction,

@@ -1,7 +1,7 @@
-const { WorkoutLog } = require("../models/WorkoutLog");
-const { User } = require("../models/User");
-const { startOfIsoWeek, getIsoWeekDay, startOfUtcDay, addUtcDays } = require("../utils/dateUtils");
-const { attachSession } = require("../utils/mongoTransaction");
+const { WorkoutLog } = require("../../models/WorkoutLog");
+const { User } = require("../../models/User");
+const { startOfIsoWeek, getIsoWeekDay, startOfUtcDay, addUtcDays } = require("../../utils/dateUtils");
+const { attachSession } = require("../../utils/mongoTransaction");
 
 const DEFAULT_DAILY_LIMIT = 2;
 

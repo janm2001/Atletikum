@@ -1,5 +1,5 @@
 const asyncHandler = require("../middleware/asyncHandler");
-const { getUserXpHistory } = require("../services/xpLedgerService");
+const { getUserXpHistory } = require("../modules/progression/xpLedgerService");
 
 exports.getXpHistory = asyncHandler(async (req, res) => {
   const result = await getUserXpHistory({

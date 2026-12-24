@@ -1,11 +1,11 @@
-const AppError = require("../utils/AppError");
+const AppError = require("../../utils/AppError");
 const {
   validateIntegerInRange,
   validateNumberInRange,
   validateObjectId,
   validateOptionalNonNegativeNumber,
   validatePositiveNumber,
-} = require("../utils/validationHelpers");
+} = require("../../utils/validationHelpers");
 
 const DEFAULT_WORKOUT_LOGS_PAGE = 1;
 const DEFAULT_WORKOUT_LOGS_LIMIT = 30;

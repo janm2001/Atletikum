@@ -5,7 +5,7 @@ jest.mock("../models/User", () => ({
 }));
 
 const { User } = require("../models/User");
-const { updateDailyStreak } = require("../utils/updateDailyStreak");
+const { updateDailyStreak } = require("../modules/progression/updateDailyStreak");
 
 describe("updateDailyStreak", () => {
   beforeEach(() => {

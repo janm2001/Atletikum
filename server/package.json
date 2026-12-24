@@ -8,6 +8,7 @@
     "test:integration": "node --test integration/reliability.js",
     "start": "node index.js",
     "dev": "node --watch index.js",
+    "typecheck": "tsc --noEmit",
     "seed:exercises": "node seed/exerciseSeeder.js",
     "seed:exercises:delete": "node seed/exerciseSeeder.js --delete",
     "seed:workouts": "node seed/workoutSeeder.js",
@@ -24,9 +25,10 @@
   "author": "",
   "license": "ISC",
   "engines": {
-    "node": ">=18.0.0"
+    "node": "^22.18.0 || >=24.0.0"
   },
   "type": "commonjs",
+  "jest": { "transform": { "^.+\\.ts$": "<rootDir>/testUtils/stripTypes.js" } },
   "dependencies": {
     "@sentry/node": "^10.78.2",
     "bcryptjs": "^3.0.3",
@@ -47,8 +49,10 @@
     "sanitize-html": "^2.17.1"
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
     "jest": "^30.2.0",
     "mongodb-memory-server-core": "^11.6.0",
-    "nodemon": "^3.1.14"
+    "nodemon": "^3.1.14",
+    "typescript": "~5.9.3"
   }
 }

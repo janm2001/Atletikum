@@ -26,7 +26,7 @@ function read(key: string, workoutId: string, userId?: string) {
     const draft = (userId ? workoutDraftSchema : legacyDraftSchema).parse(JSON.parse(raw));
     if (draft.workoutId !== workoutId ||
         (draft.version === 2 && draft.userId !== userId) ||
-        Date.now() - Date.parse(draft.lastSavedAt) > DRAFT_TTL_MS) {
+        (!(draft.version === 2 && draft.pending) && Date.now() - Date.parse(draft.lastSavedAt) > DRAFT_TTL_MS)) {
       remove(key);
       return null;
     }

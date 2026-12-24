@@ -1,10 +1,10 @@
-const { User } = require("../models/User");
-const { awardXp } = require("./awardXp");
-const { sanitizeUser } = require("../utils/sanitizeUser");
-const { checkAndUnlockAchievements } = require("../utils/achievementChecker");
-const { updateDailyStreak } = require("../utils/updateDailyStreak");
-const { attachSession, saveWithSession } = require("../utils/mongoTransaction");
-const { requireUserId } = require("../utils/userIdentity");
+const { User } = require("../../models/User");
+const { awardXp } = require("./awardXp.ts");
+const { sanitizeUser } = require("../../utils/sanitizeUser");
+const { checkAndUnlockAchievements } = require("./achievementChecker");
+const { updateDailyStreak } = require("./updateDailyStreak");
+const { attachSession, saveWithSession } = require("../../utils/mongoTransaction");
+const { requireUserId } = require("../../utils/userIdentity");
 
 const loadUser = (userId, session) =>
   attachSession(User.findById(userId), session);

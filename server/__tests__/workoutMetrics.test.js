@@ -5,7 +5,7 @@ const {
   flagPersonalBests,
   summarizePersonalBests,
   buildNextSessionSuggestions,
-} = require("../utils/workoutMetrics");
+} = require("../modules/workouts/workoutMetrics.ts");
 
 describe("workout metrics", () => {
   it("detects reps, distance, and time prescriptions", () => {

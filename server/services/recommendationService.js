@@ -1,6 +1,6 @@
 const { Workout } = require("../models/Workout");
 const { Article } = require("../models/Article");
-const { getWeeklyStats } = require("./dailyLimitService");
+const { getWeeklyStats } = require("../modules/workouts/dailyLimitService");
 const { WorkoutLog } = require("../models/WorkoutLog");
 const { QuizCompletion } = require("../models/QuizCompletion");
 const { Exercise } = require("../models/Exercise");
@@ -13,7 +13,7 @@ const {
 const {
   summarizePersonalBests,
   buildNextSessionSuggestions,
-} = require("../utils/workoutMetrics");
+} = require("../modules/workouts/workoutMetrics.ts");
 
 const FOCUS_CONFIG = {
   mobilnost: {

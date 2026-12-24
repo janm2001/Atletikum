@@ -1,66 +1,33 @@
-const { runSubmission, submissionConflict } = require("../utils/submission");
-const { WorkoutLog } = require("../models/WorkoutLog");
-const { Workout } = require("../models/Workout");
-const AppError = require("../utils/AppError");
+const { runSubmission, submissionConflict } = require("../../utils/submission");
+const { WorkoutLog } = require("../../models/WorkoutLog");
+const { Workout } = require("../../models/Workout");
+const AppError = require("../../utils/AppError");
 const {
   normalizeCompletedExercise,
   calculateWorkoutXp,
   flagPersonalBests,
-} = require("../utils/workoutMetrics");
+} = require("./workoutMetrics.ts");
 const {
   attachSession,
   createWithSession,
-} = require("../utils/mongoTransaction");
-const { requireUserId } = require("../utils/userIdentity");
-const { sanitizeUser } = require("../utils/sanitizeUser");
-const { applyUserProgress } = require("./userProgressService");
-const { syncWorkoutProgressions } = require("./progressionService");
-const { updateChallengeProgress } = require("./weeklyChallengeService");
-const { markDayComplete } = require("./weeklyPlanService");
+} = require("../../utils/mongoTransaction");
+const { requireUserId } = require("../../utils/userIdentity");
+const { sanitizeUser } = require("../../utils/sanitizeUser");
+const { applyUserProgress } = require("../progression/userProgressService");
+const { syncWorkoutProgressions } = require("../../services/progressionService");
+const { updateChallengeProgress } = require("../../services/weeklyChallengeService");
+const { markDayComplete } = require("../../services/weeklyPlanService");
 const {
   checkDailyLimitReached,
   getNextAvailableDaySlot,
 } = require("./dailyLimitService");
-const { getIsoWeekDay } = require("../utils/dateUtils");
+const { getIsoWeekDay } = require("../../utils/dateUtils");
 const {
   ensureAdminOrOwner,
   ensureResourceExists,
-} = require("../utils/serviceGuards");
+} = require("../../utils/serviceGuards");
 
 const DUPLICATE_WINDOW_MS = 60 * 1000;
-
-const getMyWorkoutLogs = async ({ userId, user, page = 1, limit = 30 }) => {
-  const normalizedUserId = requireUserId({ userId, user });
-
-  const skip = (page - 1) * limit;
-
-  const [logs, total] = await Promise.all([
-    WorkoutLog.find({ user: normalizedUserId })
-      .sort({ date: -1 })
-      .skip(skip)
-      .limit(limit)
-      .lean(),
-    WorkoutLog.countDocuments({ user: normalizedUserId }),
-  ]);
-
-  return {
-    logs,
-    total,
-    page,
-    totalPages: Math.ceil(total / limit) || 1,
-  };
-};
-
-const getLatestWorkoutLog = async ({ userId, user, workoutId }) => {
-  const normalizedUserId = requireUserId({ userId, user });
-
-  return WorkoutLog.findOne({
-    user: normalizedUserId,
-    workoutId,
-  })
-    .sort({ date: -1 })
-    .lean();
-};
 
 const createWorkoutLog = async ({ user, userId, payload, idempotencyKey }) => {
   const normalizedUserId = requireUserId({ userId, user });
@@ -242,8 +209,4 @@ const createWorkoutLog = async ({ user, userId, payload, idempotencyKey }) => {
   });
 };
 
-module.exports = {
-  getMyWorkoutLogs,
-  getLatestWorkoutLog,
-  createWorkoutLog,
-};
+module.exports = { createWorkoutLog };
