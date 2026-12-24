@@ -1,26 +1,53 @@
+type Metric = "reps" | "distance" | "time";
+type SetResult = {
+  exerciseId: string;
+  metricType?: Metric;
+  unitLabel?: string;
+  resultValue?: number;
+  loadKg?: number | null;
+  weight?: number | null;
+  reps?: number;
+  rpe?: number;
+  isPersonalBest?: boolean;
+};
+type WorkoutHistory = { date?: Date | string; workout?: string; completedExercises?: SetResult[] };
+type Prescription = {
+  exerciseId: string | { _id: unknown; title?: string };
+  sets?: number;
+  baseXp?: number;
+  reps?: string;
+};
+type Workout = { exercises: Prescription[] };
+type Suggestions = {
+  recommendedWorkouts: Workout[];
+  workoutLogs: WorkoutHistory[];
+  readinessScore: number;
+  feedbackScore: number;
+  exerciseNameById: ReadonlyMap<string, string>;
+};
+
 const METRIC_TYPE = {
   REPS: "reps",
   DISTANCE: "distance",
   TIME: "time",
-};
+} as const;
 const {
   validateNumberInRange,
   validateOptionalNonNegativeNumber,
   validatePositiveNumber,
-} = require("./validationHelpers");
+} = require("../../utils/validationHelpers");
 
 const DISTANCE_REGEX = /(\d+(?:[.,]\d+)?)\s*(m|meter|metara|metar)$/i;
 const TIME_REGEX = /(\d+(?:[.,]\d+)?)\s*(s|sec|sek|sekundi|min|minute)$/i;
-const createMetricError = (message) => new Error(message);
+const createMetricError = (message: string) => new Error(message);
 
-const parseWorkoutMetric = (prescription) => {
+const parseWorkoutMetric = (prescription?: string) => {
   const normalized = String(prescription ?? "").trim();
 
   if (DISTANCE_REGEX.test(normalized)) {
-    const match = normalized.match(DISTANCE_REGEX);
     return {
       metricType: METRIC_TYPE.DISTANCE,
-      unitLabel: match?.[2]?.toLowerCase() === "meter" ? "m" : "m",
+      unitLabel: "m",
     };
   }
 
@@ -39,7 +66,7 @@ const parseWorkoutMetric = (prescription) => {
   };
 };
 
-const normalizeCompletedExercise = (exercise, workoutExercise) => {
+const normalizeCompletedExercise = (exercise: SetResult, workoutExercise: Prescription): SetResult & { resultValue: number } => {
   const { metricType, unitLabel } = parseWorkoutMetric(workoutExercise.reps);
   const resultValue = validatePositiveNumber(
     exercise.resultValue ?? exercise.reps ?? 0,
@@ -71,13 +98,13 @@ const normalizeCompletedExercise = (exercise, workoutExercise) => {
   };
 };
 
-const calculateWorkoutXp = (workout, completedExercises) => {
+const calculateWorkoutXp = (workout: Workout, completedExercises: SetResult[]) => {
   const completedCountByExercise = completedExercises.reduce(
     (acc, exercise) => {
       acc.set(exercise.exerciseId, (acc.get(exercise.exerciseId) ?? 0) + 1);
       return acc;
     },
-    new Map(),
+    new Map<string, number>(),
   );
 
   return workout.exercises.reduce((sum, exercise) => {
@@ -89,7 +116,7 @@ const calculateWorkoutXp = (workout, completedExercises) => {
   }, 0);
 };
 
-const getBestMetricValue = (entries) => {
+const getBestMetricValue = (entries: SetResult[]) => {
   if (entries.length === 0) {
     return 0;
   }
@@ -99,7 +126,7 @@ const getBestMetricValue = (entries) => {
   );
 };
 
-const getBestLoadValue = (entries) => {
+const getBestLoadValue = (entries: SetResult[]) => {
   const loads = entries
     .map((entry) => entry.loadKg ?? entry.weight)
     .filter((value) => value !== null && value !== undefined)
@@ -113,7 +140,7 @@ const getBestLoadValue = (entries) => {
   return Math.max(...loads);
 };
 
-const flagPersonalBests = (completedExercises, previousExercises) => {
+const flagPersonalBests = (completedExercises: ReturnType<typeof normalizeCompletedExercise>[], previousExercises: SetResult[]) => {
   const evaluated = completedExercises.map((exercise) => {
     const comparable = previousExercises.filter(
       (previous) =>
@@ -144,7 +171,7 @@ const flagPersonalBests = (completedExercises, previousExercises) => {
     };
   });
 
-  const bestPbIndexByExercise = new Map();
+  const bestPbIndexByExercise = new Map<string, { score: number; index: number }>();
   evaluated.forEach((exercise, index) => {
     if (!exercise.isPersonalBest) {
       return;
@@ -169,7 +196,7 @@ const flagPersonalBests = (completedExercises, previousExercises) => {
   });
 };
 
-const getSummaryLabel = (exercise) => {
+const getSummaryLabel = (exercise: SetResult) => {
   if (exercise.loadKg !== null && exercise.loadKg !== undefined) {
     return "Najveća težina";
   }
@@ -185,8 +212,8 @@ const getSummaryLabel = (exercise) => {
   return "Najviše ponavljanja";
 };
 
-const summarizePersonalBests = (workoutLogs, exerciseNameById) => {
-  const summaryByExercise = new Map();
+const summarizePersonalBests = (workoutLogs: WorkoutHistory[], exerciseNameById: ReadonlyMap<string, string>) => {
+  const summaryByExercise = new Map<string, SetResult & { exerciseName: string; achievedAt?: Date | string; workoutTitle?: string }>();
 
   for (const log of workoutLogs) {
     for (const exercise of log.completedExercises ?? []) {
@@ -236,7 +263,7 @@ const summarizePersonalBests = (workoutLogs, exerciseNameById) => {
     }))
     .sort(
       (left, right) =>
-        new Date(right.achievedAt ?? 0) - new Date(left.achievedAt ?? 0),
+        new Date(right.achievedAt ?? 0).getTime() - new Date(left.achievedAt ?? 0).getTime(),
     );
 };
 
@@ -246,14 +273,14 @@ const buildNextSessionSuggestions = ({
   readinessScore,
   feedbackScore,
   exerciseNameById,
-}) => {
-  const historyByExercise = new Map();
+}: Suggestions) => {
+  const historyByExercise = new Map<string, SetResult[]>();
 
   for (const log of workoutLogs) {
     for (const exercise of log.completedExercises ?? []) {
       const key = String(exercise.exerciseId);
       const current = historyByExercise.get(key) ?? [];
-      current.push({ ...exercise, date: log.date });
+      current.push(exercise);
       historyByExercise.set(key, current);
     }
   }
@@ -263,7 +290,7 @@ const buildNextSessionSuggestions = ({
   for (const workout of recommendedWorkouts) {
     for (const exercise of workout.exercises ?? []) {
       const exerciseId = String(
-        exercise.exerciseId?._id ?? exercise.exerciseId,
+        typeof exercise.exerciseId === "string" ? exercise.exerciseId : exercise.exerciseId._id,
       );
       const history = historyByExercise.get(exerciseId) ?? [];
       const latest = history[0];
@@ -274,7 +301,7 @@ const buildNextSessionSuggestions = ({
           exerciseId,
           exerciseName:
             exerciseNameById.get(exerciseId) ??
-            exercise.exerciseId?.title ??
+            (typeof exercise.exerciseId === "string" ? undefined : exercise.exerciseId.title) ??
             "Nepoznata vježba",
           metricType: parsedMetric.metricType,
           unitLabel: parsedMetric.unitLabel,
@@ -330,7 +357,7 @@ const buildNextSessionSuggestions = ({
         exerciseId,
         exerciseName:
           exerciseNameById.get(exerciseId) ??
-          exercise.exerciseId?.title ??
+          (typeof exercise.exerciseId === "string" ? undefined : exercise.exerciseId.title) ??
           "Nepoznata vježba",
         metricType: parsedMetric.metricType,
         unitLabel: parsedMetric.unitLabel,

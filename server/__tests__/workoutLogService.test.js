@@ -17,7 +17,7 @@ jest.mock("../models/Workout", () => ({
   },
 }));
 
-jest.mock("../services/userProgressService", () => ({
+jest.mock("../modules/progression/userProgressService", () => ({
   applyUserProgress: jest.fn(),
 }));
 
@@ -35,26 +35,26 @@ jest.mock("../utils/mongoTransaction", () => ({
   runInTransaction: jest.fn(async (work) => work({ id: "session-1" })),
 }));
 
-jest.mock("../utils/workoutMetrics", () => ({
+jest.mock("../modules/workouts/workoutMetrics.ts", () => ({
   normalizeCompletedExercise: jest.fn(),
   calculateWorkoutXp: jest.fn(),
   flagPersonalBests: jest.fn(),
 }));
 
-jest.mock("../services/dailyLimitService", () => ({
+jest.mock("../modules/workouts/dailyLimitService", () => ({
   checkDailyLimitReached: jest.fn().mockResolvedValue(false),
   getNextAvailableDaySlot: jest.fn().mockResolvedValue(1),
 }));
 
 const { WorkoutLog } = require("../models/WorkoutLog");
 const { Workout } = require("../models/Workout");
-const { applyUserProgress } = require("../services/userProgressService");
+const { applyUserProgress } = require("../modules/progression/userProgressService");
 const { syncWorkoutProgressions } = require("../services/progressionService");
 const {
   normalizeCompletedExercise,
   calculateWorkoutXp,
   flagPersonalBests,
-} = require("../utils/workoutMetrics");
+} = require("../modules/workouts/workoutMetrics.ts");
 const {
   createWithSession,
   runInTransaction,
@@ -64,7 +64,7 @@ const {
   makeSelectLeanQuery,
   makeSortLeanQuery,
 } = require("../testUtils/queryMocks");
-const workoutLogService = require("../services/workoutLogService");
+const workoutLogService = require("../modules/workouts/workoutLogService");
 
 describe("workoutLogService", () => {
   beforeEach(() => {

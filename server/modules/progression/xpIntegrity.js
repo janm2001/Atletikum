@@ -1,6 +1,6 @@
-const { getLevelFromTotalXp } = require("./leveling");
-const { User } = require("../models/User");
-const { XpLedger } = require("../models/XpLedger");
+const { getLevelFromTotalXp } = require("../../utils/leveling");
+const { User } = require("../../models/User");
+const { XpLedger } = require("../../models/XpLedger");
 
 const XP_ANOMALY_THRESHOLD = 2000;
 const DEFAULT_WINDOW_HOURS = 24;

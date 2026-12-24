@@ -1,13 +1,13 @@
 const express = require("express");
-const workoutLogController = require("../controllers/workoutLogController");
-const { protect } = require("../middleware/authMiddleware");
-const { workoutLogCreationLimiter } = require("../middleware/rateLimiters");
-const validate = require("../middleware/validate");
+const workoutLogController = require("./workoutLogController");
+const { protect } = require("../../middleware/authMiddleware");
+const { workoutLogCreationLimiter } = require("../../middleware/rateLimiters");
+const validate = require("../../middleware/validate");
 const {
   validateCreateWorkoutLogRequest,
   validateGetLatestWorkoutLogRequest,
   validateGetWorkoutLogsRequest,
-} = require("../validators/workoutLogValidator");
+} = require("./workoutLogValidator");
 
 const router = express.Router();
 

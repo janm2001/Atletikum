@@ -1,6 +1,6 @@
-const asyncHandler = require("../middleware/asyncHandler");
-const workoutLogService = require("../services/workoutLogService");
-const dailyLimitService = require("../services/dailyLimitService");
+const asyncHandler = require("../../middleware/asyncHandler");
+const workoutLogService = require("./workoutLogService");
+const dailyLimitService = require("./dailyLimitService");
 
 exports.getDailyProgress = asyncHandler(async (req, res) => {
   const progress = await dailyLimitService.getDailyProgress({

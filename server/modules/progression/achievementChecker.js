@@ -1,10 +1,10 @@
-const { Achievement } = require("../models/Achievement");
-const { User } = require("../models/User");
-const { WorkoutLog } = require("../models/WorkoutLog");
-const { QuizCompletion } = require("../models/QuizCompletion");
-const { addUtcDays, startOfUtcDay } = require("./dateUtils");
-const { attachSession, saveWithSession } = require("./mongoTransaction");
-const { requireUserId } = require("./userIdentity");
+const { Achievement } = require("../../models/Achievement");
+const { User } = require("../../models/User");
+const { WorkoutLog } = require("../../models/WorkoutLog");
+const { QuizCompletion } = require("../../models/QuizCompletion");
+const { addUtcDays, startOfUtcDay } = require("../../utils/dateUtils");
+const { attachSession, saveWithSession } = require("../../utils/mongoTransaction");
+const { requireUserId } = require("../../utils/userIdentity");
 const {
   splitAchievementXp,
   buildUnlockedAchievement,
@@ -14,7 +14,7 @@ const {
   getUnlockedAchievementIds,
   hasPerfectQuizCompletion,
 } = require("./achievementEvaluation");
-const { awardXp } = require("../services/awardXp");
+const { awardXp } = require("./awardXp.ts");
 
 const MAX_ACHIEVEMENT_XP_PER_BATCH = 500;
 

@@ -1,4 +1,4 @@
-jest.mock("../services/dailyLimitService", () => ({
+jest.mock("../modules/workouts/dailyLimitService", () => ({
   getWeeklyStats: async () => ({ completedDays: [1, 3] }),
 }));
 
@@ -38,7 +38,7 @@ jest.mock("../services/articleService", () => ({
   attachBookmarkState: jest.fn(),
 }));
 
-jest.mock("../utils/workoutMetrics", () => ({
+jest.mock("../modules/workouts/workoutMetrics.ts", () => ({
   summarizePersonalBests: jest.fn(),
   buildNextSessionSuggestions: jest.fn(),
 }));
@@ -52,7 +52,7 @@ const articleService = require("../services/articleService");
 const {
   summarizePersonalBests,
   buildNextSessionSuggestions,
-} = require("../utils/workoutMetrics");
+} = require("../modules/workouts/workoutMetrics.ts");
 const recommendationService = require("../services/recommendationService");
 
 const createSortLimitLeanQuery = (value) => ({

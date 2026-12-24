@@ -26,8 +26,8 @@ const { getOrCreateWeeklyChallenges } = require("../services/weeklyChallengeServ
 const { updateReadingProgress } = require("../services/articleService");
 const { startOfUtcDay, addUtcDays } = require("../utils/dateUtils");
 const { ensureIndexes } = require("../migrations/001-integrity-indexes");
-const { auditXp } = require("../utils/xpIntegrity");
-const { getDailyProgress, getWeeklyStats } = require("../services/dailyLimitService");
+const { auditXp } = require("../modules/progression/xpIntegrity");
+const { getDailyProgress, getWeeklyStats } = require("../modules/workouts/dailyLimitService");
 const { crons } = require("../vercel.json");
 
 let replica, server, origin;

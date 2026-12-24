@@ -1,7 +1,7 @@
-const { User } = require("../models/User");
-const { addUtcDays, startOfUtcDay } = require("./dateUtils");
-const { attachSession } = require("./mongoTransaction");
-const { requireUserId } = require("./userIdentity");
+const { User } = require("../../models/User");
+const { addUtcDays, startOfUtcDay } = require("../../utils/dateUtils");
+const { attachSession } = require("../../utils/mongoTransaction");
+const { requireUserId } = require("../../utils/userIdentity");
 
 const updateDailyStreak = async (
   userId,

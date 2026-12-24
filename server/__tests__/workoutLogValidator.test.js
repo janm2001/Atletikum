@@ -2,7 +2,7 @@ const {
   validateCreateWorkoutLogRequest,
   validateGetWorkoutLogsRequest,
   validateGetLatestWorkoutLogRequest,
-} = require("../validators/workoutLogValidator");
+} = require("../modules/workouts/workoutLogValidator");
 
 describe("workoutLogValidator", () => {
   const validWorkoutId = "507f1f77bcf86cd799439011";

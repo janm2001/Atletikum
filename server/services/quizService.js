@@ -15,7 +15,7 @@ const {
 } = require("../utils/mongoTransaction");
 const { scoreQuizSubmission } = require("../utils/quizScoring");
 const { requireUserId } = require("../utils/userIdentity");
-const { applyUserProgress } = require("./userProgressService");
+const { applyUserProgress } = require("../modules/progression/userProgressService");
 const { updateChallengeProgress } = require("./weeklyChallengeService");
 const QUIZ_SCORING_ERROR_MESSAGES = new Set([
   "Odgovori kviza moraju biti poslani kao polje.",

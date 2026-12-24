@@ -34,12 +34,12 @@ jest.mock("../utils/mongoTransaction", () => ({
   saveWithSession: jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock("../services/xpLedgerService", () => ({
+jest.mock("../modules/progression/xpLedgerService", () => ({
   recordXpEvent: jest.fn().mockResolvedValue(undefined),
 }));
 
 const { Achievement } = require("../models/Achievement");
-const { recordXpEvent } = require("../services/xpLedgerService");
+const { recordXpEvent } = require("../modules/progression/xpLedgerService");
 const { WorkoutLog } = require("../models/WorkoutLog");
 const { QuizCompletion } = require("../models/QuizCompletion");
 const { getLevelFromTotalXp } = require("../utils/leveling");
@@ -47,7 +47,7 @@ const { saveWithSession } = require("../utils/mongoTransaction");
 const {
   MAX_ACHIEVEMENT_XP_PER_BATCH,
   checkAndUnlockAchievements,
-} = require("../utils/achievementChecker");
+} = require("../modules/progression/achievementChecker");
 
 const createAchievement = ({
   id,

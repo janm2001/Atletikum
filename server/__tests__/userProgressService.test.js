@@ -1,5 +1,5 @@
-jest.mock("../services/xpLedgerService", () => ({ recordXpEvent: jest.fn() }));
-const { recordXpEvent } = require("../services/xpLedgerService");
+jest.mock("../modules/progression/xpLedgerService", () => ({ recordXpEvent: jest.fn() }));
+const { recordXpEvent } = require("../modules/progression/xpLedgerService");
 
 jest.mock("../models/User", () => ({
   User: {
@@ -15,11 +15,11 @@ jest.mock("../utils/sanitizeUser", () => ({
   sanitizeUser: jest.fn(),
 }));
 
-jest.mock("../utils/achievementChecker", () => ({
+jest.mock("../modules/progression/achievementChecker", () => ({
   checkAndUnlockAchievements: jest.fn(),
 }));
 
-jest.mock("../utils/updateDailyStreak", () => ({
+jest.mock("../modules/progression/updateDailyStreak", () => ({
   updateDailyStreak: jest.fn(),
 }));
 
@@ -31,10 +31,10 @@ jest.mock("../utils/mongoTransaction", () => ({
 const { User } = require("../models/User");
 const { getLevelFromTotalXp } = require("../utils/leveling");
 const { sanitizeUser } = require("../utils/sanitizeUser");
-const { checkAndUnlockAchievements } = require("../utils/achievementChecker");
-const { updateDailyStreak } = require("../utils/updateDailyStreak");
+const { checkAndUnlockAchievements } = require("../modules/progression/achievementChecker");
+const { updateDailyStreak } = require("../modules/progression/updateDailyStreak");
 const { saveWithSession } = require("../utils/mongoTransaction");
-const { applyUserProgress } = require("../services/userProgressService");
+const { applyUserProgress } = require("../modules/progression/userProgressService");
 
 const createUser = (overrides = {}) => ({
   _id: "user-1",

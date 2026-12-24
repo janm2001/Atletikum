@@ -19,7 +19,7 @@ const {
   recordXpEvent,
   getUserXpHistory,
   getUserXpSummary,
-} = require("../services/xpLedgerService");
+} = require("../modules/progression/xpLedgerService");
 
 describe("xpLedgerService", () => {
   beforeEach(() => {

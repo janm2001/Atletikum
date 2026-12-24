@@ -17,7 +17,7 @@ const {
   checkXpConsistency,
   checkDuplicateAchievements,
   detectXpAnomalies,
-} = require("../utils/xpIntegrity");
+} = require("../modules/progression/xpIntegrity");
 
 describe("xpIntegrity", () => {
   beforeEach(() => {

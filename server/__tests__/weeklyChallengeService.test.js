@@ -27,7 +27,7 @@ jest.mock("../models/User", () => {
   return { User };
 });
 
-jest.mock("../services/userProgressService", () => ({
+jest.mock("../modules/progression/userProgressService", () => ({
   applyUserProgress: jest.fn(),
 }));
 
@@ -38,7 +38,7 @@ jest.mock("../utils/mongoTransaction", () => ({
 const { WeeklyChallenge } = require("../models/WeeklyChallenge");
 const { UserChallengeProgress } = require("../models/UserChallengeProgress");
 const { User } = require("../models/User");
-const { applyUserProgress } = require("../services/userProgressService");
+const { applyUserProgress } = require("../modules/progression/userProgressService");
 const {
   startOfIsoWeek,
   endOfIsoWeek,
