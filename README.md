@@ -208,9 +208,11 @@ Frontend API pozivi koriste `VITE_API_BASE_URL`.
 - Lokalni fallback (ako varijabla nije postavljena): `http://localhost:5001/api/v1`
 - Produkcijski primjer: `VITE_API_BASE_URL=https://your-backend-domain/api/v1`
 
+Za backend na Vercelu koristite korijenski direktorij `server` i Node.js 24. Postavite `CLIENT_URL` na točan origin frontenda (npr. `https://atletikum-e623.vercel.app`) bez putanje. Skripta `npm run vercel-build` prevodi poslužitelj u JavaScript u direktoriju `dist`. Funkcija `api/index.js` učitava `dist/index.js`. Integracijski testovi automatski pokreću isti postupak i provjeravaju prijavu s isključenom podrškom za izravno učitavanje TypeScript datoteka.
+
 ## Provjere prije spajanja
 
-GitHub Actions pokreće provjere za svaki pull request. Poslužitelj izravno učitava TypeScript datoteke iz modula za treninge i napredak. Za lokalno pokretanje upotrijebite Node.js 24 i pokrenite sljedeće naredbe iz korijena projekta.
+GitHub Actions pokreće provjere za svaki pull request. Lokalni poslužitelj izravno učitava TypeScript datoteke iz modula za treninge i napredak. Za lokalno pokretanje upotrijebite Node.js 24 i pokrenite sljedeće naredbe iz korijena projekta.
 
 ```sh
 npm ci

@@ -5,7 +5,9 @@
   "main": "index.js",
   "scripts": {
     "test": "jest --verbose",
-    "test:integration": "node --test integration/reliability.js integration/preflight.js",
+    "vercel-build": "tsc -p tsconfig.vercel.json",
+    "pretest:integration": "npm run vercel-build",
+    "test:integration": "node --no-strip-types --test integration/preflight.js && node --test integration/reliability.js",
     "worker": "node worker.js",
     "test:redis": "node --test integration/cache.js",
     "start": "node index.js",
@@ -27,7 +29,7 @@
   "author": "",
   "license": "ISC",
   "engines": {
-    "node": "^22.18.0 || >=24.0.0"
+    "node": "24.x"
   },
   "type": "commonjs",
   "jest": {
