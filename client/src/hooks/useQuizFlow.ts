@@ -38,6 +38,7 @@ export const useQuizFlow = ({
   const [isAnswered, setIsAnswered] = useState(false);
   const [submittedAnswers, setSubmittedAnswers] = useState<number[]>([]);
 
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
   const currentQuestion = questions[currentQuestionIdx];
   const correctOption = currentQuestion.options[currentQuestion.correctIndex];
   const wasCorrect = selectedOption === correctOption;
@@ -71,6 +72,7 @@ export const useQuizFlow = ({
     try {
       const result = await submitQuizMutation.mutateAsync({
         articleId,
+        idempotencyKey,
         submittedAnswers: answers,
       });
 
