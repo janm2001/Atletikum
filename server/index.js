@@ -5,7 +5,7 @@ const sentry = initSentry();
 const { randomUUID } = require("node:crypto");
 const express = require("express");
 const mongoose = require("mongoose");
-const cors = require("cors");
+const cors = require("./middleware/cors");
 const helmet = require("helmet");
 const compression = require("compression");
 const morgan = require("morgan");
@@ -32,7 +32,6 @@ const adminChallengeRoutes = require("./routes/adminChallengeRoutes");
 const weeklyPlanRoutes = require("./routes/weeklyPlanRoutes");
 const { expireStreaks, startStreakExpirationJob } = require("./jobs/streakExpirationJob");
 const {
-  getClientUrl,
   getMongoUri,
   usesDedicatedWorker,
   getPort,
@@ -69,13 +68,7 @@ app.use(
     },
   }),
 );
-app.use(
-  cors({
-    origin: getClientUrl(),
-    credentials: true,
-    exposedHeaders: ["X-Request-Id"],
-  }),
-);
+app.use(cors);
 // The serverless entrypoint connects lazily. Let CORS finish OPTIONS first
 // and keep connection failures inside the normal API error handler.
 app.use(async (req, res, next) => {
