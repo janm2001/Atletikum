@@ -1,5 +1,6 @@
 const { Workout } = require("../models/Workout");
 const { Article } = require("../models/Article");
+const { getWeeklyStats } = require("./dailyLimitService");
 const { WorkoutLog } = require("../models/WorkoutLog");
 const { QuizCompletion } = require("../models/QuizCompletion");
 const { Exercise } = require("../models/Exercise");
@@ -138,15 +139,6 @@ const calculateReadiness = (recentLogs) => {
   };
 };
 
-const getCompletedThisWeek = (recentLogs) => {
-  return recentLogs.filter((log) => {
-    const createdAt = new Date(log.date ?? 0);
-    const now = new Date();
-    const diff = now.getTime() - createdAt.getTime();
-    return diff >= 0 && diff <= 7 * 24 * 60 * 60 * 1000;
-  }).length;
-};
-
 const buildExerciseNameById = async ({ availableWorkouts, recentLogs }) => {
   const exerciseNameById = new Map();
   const missingExerciseIds = new Set();
@@ -221,11 +213,12 @@ const getWeeklyRecommendations = async ({ user, userId }) => {
     .populate("exercises.exerciseId", "title imageLink")
     .lean();
 
-  const [recentLogs, completedQuizArticleIds, availableWorkouts] =
+  const [recentLogs, completedQuizArticleIds, availableWorkouts, weeklyStats] =
     await Promise.all([
       recentLogsQuery,
       completedQuizArticleIdsQuery,
       availableWorkoutsQuery,
+      getWeeklyStats({ userId: normalizedUserId }),
     ]);
 
   const completedArticleIds = new Set(
@@ -319,7 +312,7 @@ const getWeeklyRecommendations = async ({ user, userId }) => {
       lowReadiness: readiness.lowReadiness,
       readinessScore: Number(readiness.averageReadiness.toFixed(1)),
       feedbackScore: Number(readiness.averageFeedback.toFixed(1)),
-      completedThisWeek: getCompletedThisWeek(recentLogs),
+      completedThisWeek: weeklyStats.completedDays.length,
       weeklyTarget: user.trainingFrequency,
     },
   };

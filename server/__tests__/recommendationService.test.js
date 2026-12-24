@@ -1,3 +1,7 @@
+jest.mock("../services/dailyLimitService", () => ({
+  getWeeklyStats: async () => ({ completedDays: [1, 3] }),
+}));
+
 jest.mock("../models/Workout", () => ({
   Workout: {
     find: jest.fn(),
@@ -153,6 +157,7 @@ describe("recommendationService", () => {
       expect.objectContaining({
         focusReason: "Fokus je na snazi i progresivnom opterećenju.",
         lowReadiness: false,
+        completedThisWeek: 2,
       }),
     );
     expect(result.personalBestSummaries).toEqual([

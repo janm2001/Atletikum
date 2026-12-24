@@ -1,3 +1,4 @@
+import { startOfUtcWeek } from "@/utils/utcWeek";
 import { useMemo, useState } from "react";
 import {
   Box,
@@ -91,6 +92,7 @@ const WorkoutLogCharts = ({
       .map((log) => {
         const dateStr = log.date
           ? new Date(log.date).toLocaleDateString("hr-HR", {
+              timeZone: "UTC",
               day: "2-digit",
               month: "2-digit",
             })
@@ -149,6 +151,7 @@ const WorkoutLogCharts = ({
       return {
         date: log.date
           ? new Date(log.date).toLocaleDateString("hr-HR", {
+              timeZone: "UTC",
               day: "2-digit",
               month: "2-digit",
             })
@@ -163,23 +166,15 @@ const WorkoutLogCharts = ({
     const weekMap = new Map<string, number>();
     for (const log of workoutLogs) {
       if (!log.date) continue;
-      const d = new Date(log.date);
-      const startOfWeek = new Date(d);
-      const day = startOfWeek.getDay();
-      const diff = startOfWeek.getDate() - day + (day === 0 ? -6 : 1);
-      startOfWeek.setDate(diff);
-      const weekKey = startOfWeek.toLocaleDateString("hr-HR", {
-        day: "2-digit",
-        month: "2-digit",
-      });
+      const weekKey = startOfUtcWeek(new Date(log.date)).toISOString();
       weekMap.set(weekKey, (weekMap.get(weekKey) ?? 0) + 1);
     }
     return [...weekMap.entries()]
-      .sort(
-        (a, b) => parseWeekDate(a[0]).getTime() - parseWeekDate(b[0]).getTime(),
-      )
+      .sort(([a], [b]) => a.localeCompare(b))
       .map(([week, count]) => ({
-        [weekOfLabel]: week,
+        [weekOfLabel]: new Date(week).toLocaleDateString("hr-HR", {
+          timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric",
+        }),
         [workoutsLabel]: count,
       }));
   }, [workoutLogs, weekOfLabel, workoutsLabel]);
@@ -316,11 +311,5 @@ const WorkoutLogCharts = ({
     </Paper>
   );
 };
-
-function parseWeekDate(dateStr: string): Date {
-  const [day, month] = dateStr.split(".").map((s) => parseInt(s, 10));
-  const now = new Date();
-  return new Date(now.getFullYear(), (month ?? 1) - 1, day ?? 1);
-}
 
 export default WorkoutLogCharts;
