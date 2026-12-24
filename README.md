@@ -224,3 +224,20 @@ Test u Chromiumu pokreće izgrađenu aplikaciju s lokalnim odgovorima API-ja. Pr
 ## Istek dnevnog niza
 
 Node poslužitelj provjerava nizove pri pokretanju i svaki dan u 02:00 UTC. Na Vercelu raspored određuje `server/vercel.json`. Prije produkcijske objave u postavkama projekta za backend postavite `CRON_SECRET` na zasebnu nasumičnu vrijednost od barem 16 znakova. Vercel je šalje u zaglavlju `Authorization`. Bez odgovarajuće vrijednosti ruta `GET /api/cron/streak-expiration` vraća 401. Ponovljeno pokretanje ne mijenja već poništene nizove.
+
+## Integritet podataka i nadogradnja baze
+
+Prije objave nove verzije provjerite da `MONGO_URI` pokazuje na odgovarajući MongoDB replica set. Naredbe pokrenite iz korijena projekta. Prvo ih isprobajte na kopiji baze.
+
+1. `npm run db:verify --prefix server` čita definicije jedinstvenih indeksa i prijavljuje što nedostaje.
+2. `npm run db:migrate --prefix server` pokreće migraciju `001-integrity-indexes`. Nakon provjere svih novih indeksa uklanja stari globalni jedinstveni indeks `idempotencyKey_1` za treninge. Ključ je sada jedinstven po korisniku i vrsti zapisa. U slučaju sukoba ili duplikata pregledajte prijavljene zapise prije ponavljanja migracije. Migracija ne briše korisničke podatke.
+3. Ponovite `db:verify` prije puštanja prometa. U produkciji aplikacija ne stvara indekse pri pokretanju.
+4. Pokrenite `npm run audit:xp --prefix server` za provjeru stanja XP-a, kategorija i razina. Naredba samo čita podatke i vraća izlazni kod 1 ako otkrije odstupanja. Stariji računi mogu imati XP iz razdoblja prije uvođenja evidencije. Prije ispravaka pregledajte povijest. Naredbu možete pokretati i iz rasporeda zadataka.
+
+### Ponovljeni zahtjevi i pogreške
+
+Za spremanje treninga i predaju kviza pošaljite `X-Idempotency-Key` s jedinstvenim identifikatorom pokušaja. Pri ponavljanju zadržite isti ključ i sadržaj. Poslužitelj vraća spremljeni rezultat bez ponovne dodjele XP-a. Promjena sadržaja uz isti ključ vraća HTTP 409 i `SUBMISSION_CONFLICT`. Za stare treninge bez sažetka zahtjeva provjerava se samo identifikator treninga. Klijenti bez ključa zadržavaju prethodno ponašanje.
+
+JSON odgovor na pogrešku sadrži `status`, `message`, `code`, `retryable` i `requestId`. Isti identifikator nalazi se u zaglavlju `X-Request-Id` i zapisniku poslužitelja. Ograničenje broja zahtjeva (`RATE_LIMITED`) razlikuje se od dnevnog ograničenja treninga i čekanja na novi pokušaj kviza.
+
+Dnevna ograničenja računaju se od ponoći UTC. Tjedan počinje ponedjeljkom u 00:00 UTC. Preporuke i plan broje dane s aktivnošću, dok graf učestalosti broji sve treninge.
