@@ -1,3 +1,4 @@
+import { useWorkoutSync } from "@/hooks/useWorkoutSync";
 import { AppShell, useMantineTheme } from "@mantine/core";
 import Navbar from "./Navbar/Navbar";
 import { Outlet, useNavigation } from "react-router-dom";
@@ -5,6 +6,7 @@ import SpinnerComponent from "../SpinnerComponent/SpinnerComponent";
 import classes from "./RootLayout.module.css";
 
 const RootLayout = () => {
+  useWorkoutSync();
   const navigation = useNavigation();
   const theme = useMantineTheme();
   const headerHeight = theme.other.stitch.navbarHeight - 20;

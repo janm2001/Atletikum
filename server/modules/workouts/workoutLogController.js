@@ -1,3 +1,4 @@
+const AppError = require("../../utils/AppError");
 const asyncHandler = require("../../middleware/asyncHandler");
 const workoutLogService = require("./workoutLogService");
 const dailyLimitService = require("./dailyLimitService");
@@ -43,6 +44,13 @@ exports.getLatestWorkoutLog = asyncHandler(async (req, res) => {
 });
 
 exports.createWorkoutLog = asyncHandler(async (req, res) => {
+  // A queued request may cross a logout or an account switch in another tab.
+  const owner = req.get("X-Workout-Owner");
+  if (owner && owner !== req.userId) {
+    throw new AppError("Trening pripada drugom korisniku.", 409, {
+      code: "WORKOUT_OWNER_MISMATCH",
+    });
+  }
   const result = await workoutLogService.createWorkoutLog({
     user: req.user,
     userId: req.userId,

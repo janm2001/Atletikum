@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { isAxiosError } from "axios";
 import { useTranslation } from "react-i18next";
@@ -10,7 +10,8 @@ import {
 import { useWorkoutCompletion } from "@/hooks/useWorkoutCompletion";
 import { useWorkoutDraft } from "@/hooks/useWorkoutDraft";
 import { workoutLogSchema } from "@/schema/workoutLog.schema";
-import { clearDraft, getDraft, saveDraft } from "@/utils/workoutDraftStorage";
+import { rejectedWorkout, watchQueue } from "@/utils/workoutQueue";
+import { getDraft, saveDraft } from "@/utils/workoutDraftStorage";
 import type { TrackWorkoutFormValues } from "@/types/Workout/trackWorkout";
 import type { WorkoutDraft, DraftSetValues } from "@/types/Workout/workoutDraft";
 import type { Workout } from "@/types/Workout/workout";
@@ -92,21 +93,25 @@ export const useTrackWorkoutFlow = ({ workout, userId }: { workout: Workout; use
 
   async function submitFinal(next: WorkoutDraft) {
     if (saving.current || !next.pending) return;
+    const current = getDraft(workout._id, userId);
+    if (current && current.idempotencyKey !== next.idempotencyKey) {
+      throw new Error(t("workout.errors.conflict"));
+    }
     saving.current = true;
     stopAutosave.current?.();
     persist(next);
     try {
-      await completeWorkout(next.pending, next.idempotencyKey);
-      if (getDraft(workout._id, userId)?.idempotencyKey === next.idempotencyKey) {
-        clearDraft(workout._id, userId);
-      }
+      await completeWorkout(next);
     } catch (error) {
       const response = isAxiosError<{ retryable?: boolean }>(error) ? error.response : undefined;
       const status = response?.status;
       // Only a definitive rejection lets us edit the request. A lost response
       // may mean the server already committed this key and its original values.
-      if (status && status >= 400 && status < 500 && status !== 408 && !response?.data?.retryable) {
-        persist({ ...next, pending: null });
+      if (rejectedWorkout(error)) {
+        const latest = getDraft(workout._id, userId);
+        if (!latest || latest.idempotencyKey === next.idempotencyKey) {
+          persist({ ...next, pending: null });
+        }
         if (status === 409) throw new Error(t("workout.errors.conflict"));
         if (status === 400) throw new Error(t("workout.errors.validationFailed"));
         throw error;
@@ -116,6 +121,15 @@ export const useTrackWorkoutFlow = ({ workout, userId }: { workout: Workout; use
       saving.current = false;
     }
   }
+
+  const retryPending = useEffectEvent(async (queued: WorkoutDraft) => {
+    if (draft?.pending && draft.idempotencyKey === queued.idempotencyKey) {
+      await submitFinal(draft);
+    }
+  });
+
+  // Subscribe once per workout, not after every failed send.
+  useEffect(() => watchQueue(userId, retryPending), [userId, workout._id]);
 
   const onSubmitCurrentExercise = handleSubmit(async ({ sets }) => {
     if (!draft || draft.pending || !currentExercise || saving.current) return;

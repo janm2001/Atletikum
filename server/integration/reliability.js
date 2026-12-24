@@ -167,7 +167,13 @@ test("workout rollback covers XP, streak, challenge and plan, then a lost respon
   const key = randomUUID();
   const submit = (loadKg = 52) => request("POST", "/workout-logs", {
     workoutId: workout.id, completedExercises: [{ exerciseId, resultValue: 8, loadKg, rpe: 7 }],
-  }, { "X-Idempotency-Key": key });
+  }, { "X-Idempotency-Key": key, "X-Workout-Owner": String(id) });
+  const wrongOwner = await request("POST", "/workout-logs", {
+    workoutId: workout.id, completedExercises: [{ exerciseId, resultValue: 8, loadKg: 52, rpe: 7 }],
+  }, { "X-Idempotency-Key": key, "X-Workout-Owner": "other-athlete" });
+  assert.equal(wrongOwner.httpStatus, 409);
+  assert.equal(wrongOwner.code, "WORKOUT_OWNER_MISMATCH");
+  assert.equal(await WorkoutLog.countDocuments({ user: id }), 0);
   const restore = failAfterWrite(t, WeeklyPlan);
   const failed = await submit();
   restore();

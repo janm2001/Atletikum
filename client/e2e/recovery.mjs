@@ -48,7 +48,7 @@ test("a mobile athlete can recover an unconfirmed save through a session outage"
     if (path === "/workout-logs" && request.method() === "POST") {
       const idempotencyKey = request.headers()["x-idempotency-key"];
       const payload = request.postDataJSON();
-      saves.push({ idempotencyKey, payload });
+      saves.push({ idempotencyKey, payload, owner: request.headers()["x-workout-owner"] });
       if (saves.length === 1) return route.abort("connectionreset");
       return route.fulfill({ status: 201, json: { data: {
         workoutLog: { ...payload, _id: "saved", idempotencyKey },
@@ -78,10 +78,27 @@ test("a mobile athlete can recover an unconfirmed save through a session outage"
   assert.equal(await fields.count(), 0);
   unavailable = false;
   await page.getByRole("button", { name: "Pokušaj ponovno", exact: true }).click();
-  await page.getByRole("button", { name: "Pokušaj ponovo", exact: true }).click();
+  // Verification restores the session and automatically drains the IndexedDB queue.
   await page.waitForURL("**/slavlje");
   assert.equal(saves.length, 2);
   assert.ok(saves[0].idempotencyKey);
   assert.deepEqual(saves[1], saves[0]);
+  assert.equal(await draft(), null);
+
+  await page.goto(origin + "zapis-treninga/strength");
+  await fields.nth(0).fill("57");
+  await fields.nth(1).fill("9");
+  await fields.nth(2).fill("7");
+  await page.context().setOffline(true);
+  await page.locator("form button[type=submit]").click();
+  await page.getByRole("alert").waitFor();
+  const pending = JSON.parse(await draft());
+  assert.equal(saves.length, 2);
+  await page.context().setOffline(false);
+  await page.waitForURL("**/slavlje");
+  assert.equal(saves.length, 3);
+  assert.equal(saves[2].owner, user._id);
+  assert.equal(saves[2].idempotencyKey, pending.idempotencyKey);
+  assert.deepEqual(saves[2].payload.completedExercises, pending.pending);
   assert.equal(await draft(), null);
 });

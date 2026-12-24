@@ -123,7 +123,7 @@ describe("workout recovery", () => {
     await click("Pokušaj ponovo");
     await screen.findByText("Saved");
     expect(post).toHaveBeenCalledWith("/workout-logs", { workoutId: "w", completedExercises },
-      { headers: { "X-Idempotency-Key": "legacy-key" } });
+      { headers: { "X-Idempotency-Key": "legacy-key", "X-Workout-Owner": "athlete" } });
     expect(localStorage.getItem("atletikum_workout_draft_w")).toBeNull();
   });
 
