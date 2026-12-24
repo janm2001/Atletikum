@@ -1,15 +1,19 @@
 require("dotenv").config({ path: require("path").join(__dirname, "../.env") });
+const { app } = require("../index");
 const mongoose = require("mongoose");
 const { getMongoUri, validateServerEnvironment } = require("../config/env");
-const { app } = require("../index");
+let connecting;
 
-let connected = false;
-
-module.exports = async (req, res) => {
-  if (!connected || mongoose.connection.readyState !== 1) {
+app.locals.ensureDatabase = async () => {
+  if (mongoose.connection.readyState === 1) return;
+  if (!connecting) {
     validateServerEnvironment();
-    await mongoose.connect(getMongoUri(), { autoIndex: process.env.NODE_ENV !== "production" });
-    connected = true;
+    connecting = mongoose.connect(getMongoUri(), {
+      autoIndex: process.env.NODE_ENV !== "production",
+      serverSelectionTimeoutMS: 5000,
+    }).finally(() => { connecting = undefined; });
   }
-  return app(req, res);
+  await connecting;
 };
+
+module.exports = app;

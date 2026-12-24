@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "jest --verbose",
-    "test:integration": "node --test integration/reliability.js",
+    "test:integration": "node --test integration/reliability.js integration/preflight.js",
     "worker": "node worker.js",
     "test:redis": "node --test integration/cache.js",
     "start": "node index.js",

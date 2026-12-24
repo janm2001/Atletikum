@@ -47,6 +47,23 @@ describe("env config helpers", () => {
     );
   });
 
+  it("applies the optional DNS override once for Atlas SRV connections only", () => {
+    const resolver = jest.spyOn(require("node:dns"), "setServers").mockImplementation(() => {});
+    try {
+      process.env.NODE_DNS_SERVERS = "192.0.2.1, 192.0.2.2";
+      process.env.MONGO_URI = "mongodb://localhost/test";
+      getMongoUri();
+      expect(resolver).not.toHaveBeenCalled();
+      process.env.MONGO_URI = "mongodb+srv://example.invalid/test";
+      getMongoUri();
+      getMongoUri();
+      expect(resolver).toHaveBeenCalledTimes(1);
+      expect(resolver).toHaveBeenCalledWith(["192.0.2.1", "192.0.2.2"]);
+    } finally {
+      resolver.mockRestore();
+    }
+  });
+
   it("normalizes CLIENT_URL and PORT values", () => {
     process.env.CLIENT_URL = "http://localhost:5173/";
     process.env.PORT = "6000";
