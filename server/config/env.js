@@ -36,7 +36,18 @@ const getSentryConfig = () => {
 
 const getJwtSecret = () => getRequiredEnv("JWT_SECRET");
 
-const getMongoUri = () => getRequiredEnv("MONGO_URI");
+let configuredResolvers;
+function getMongoUri() {
+  const uri = getRequiredEnv("MONGO_URI");
+  // Node's SRV resolver may see only localhost on Windows. Apply an explicit
+  // process-level override once, before the driver starts any DNS queries.
+  const servers = getTrimmedEnvValue("NODE_DNS_SERVERS");
+  if (uri.startsWith("mongodb+srv://") && servers && servers !== configuredResolvers) {
+    require("node:dns").setServers(servers.split(",").map(value => value.trim()));
+    configuredResolvers = servers;
+  }
+  return uri;
+}
 
 const getClientUrl = () =>
   (getTrimmedEnvValue("CLIENT_URL") || DEFAULT_CLIENT_URL).replace(/\/$/, "");

@@ -76,6 +76,12 @@ app.use(
     exposedHeaders: ["X-Request-Id"],
   }),
 );
+// The serverless entrypoint connects lazily. Let CORS finish OPTIONS first
+// and keep connection failures inside the normal API error handler.
+app.use(async (req, res, next) => {
+  if (app.locals.ensureDatabase) await app.locals.ensureDatabase();
+  next();
+});
 app.use(express.json({ limit: "10kb" }));
 app.use(sanitizeMongo);
 app.use(hpp());
