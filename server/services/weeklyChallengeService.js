@@ -156,7 +156,7 @@ const updateChallengeProgress = async ({ userId, type, articleId, session = null
     {
       $set: {
         completed: true,
-        completedAt: new Date(),
+        completedAt: now,
       },
     },
     { returnDocument: "after", session },
@@ -199,6 +199,7 @@ const claimChallengeReward = async ({ userId, challengeId }) => {
       challenge,
       user,
       xpAwarded: challenge.xpReward,
+      claimedAt: progress.claimedAt,
       alreadyClaimed: true,
       leveledUp: false,
       levelFrom: null,
@@ -214,7 +215,7 @@ const claimChallengeReward = async ({ userId, challengeId }) => {
       {
         $set: {
           claimed: true,
-          claimedAt: new Date(),
+          claimedAt: now,
           xpAwarded: true,
         },
       },
@@ -222,11 +223,13 @@ const claimChallengeReward = async ({ userId, challengeId }) => {
     );
 
     if (!claimed) {
+      const winner = await UserChallengeProgress.findById(progress._id).session(session).lean();
       const user = await User.findById(userId).lean();
       return buildClaimResponse({
         challenge,
         user,
         xpAwarded: challenge.xpReward,
+        claimedAt: winner?.claimedAt,
         alreadyClaimed: true,
         leveledUp: false,
         levelFrom: null,
@@ -268,6 +271,7 @@ const claimChallengeReward = async ({ userId, challengeId }) => {
       challenge,
       user: userAfter,
       xpAwarded: challenge.xpReward,
+      claimedAt: now,
       alreadyClaimed: false,
       leveledUp,
       levelFrom: leveledUp ? levelBefore : null,
@@ -323,7 +327,7 @@ const checkAndAwardAllChallengesBonus = async ({
     shouldUnlockAchievements: false,
     session,
     source: "weekly_challenge",
-    sourceEntityId: null,
+    sourceEntityId: "bonus:" + weekStart.toISOString(),
     description: "All weekly challenges completed bonus",
   });
 
@@ -335,6 +339,7 @@ const buildClaimResponse = ({
   user,
   xpAwarded,
   alreadyClaimed,
+  claimedAt,
   leveledUp,
   levelFrom,
   levelTo,
@@ -351,7 +356,7 @@ const buildClaimResponse = ({
     claim: {
       challengeId: String(challenge._id),
       type: challenge.type,
-      claimedAt: new Date().toISOString(),
+      claimedAt: claimedAt?.toISOString() ?? null,
       xpAwarded,
       alreadyClaimed,
     },

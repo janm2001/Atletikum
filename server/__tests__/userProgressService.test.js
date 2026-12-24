@@ -81,6 +81,8 @@ describe("userProgressService", () => {
     const result = await applyUserProgress({
       userId: "user-1",
       brainXp: 5,
+      source: "quiz",
+      sourceEntityId: "attempt",
       bodyXp: 10,
       shouldUpdateStreak: true,
       shouldUnlockAchievements: true,
@@ -120,10 +122,18 @@ describe("userProgressService", () => {
       events.push("finish " + category);
     });
     await applyUserProgress({
-      userId: "user-1", brainXp: 25, bodyXp: 25, source: "weekly_challenge", session,
+      userId: "user-1", brainXp: 25, bodyXp: 25, source: "weekly_challenge", sourceEntityId: "reward", session,
     });
     expect(events).toEqual(["start brain", "finish brain", "start body", "finish body"]);
     for (const [entry] of recordXpEvent.mock.calls) expect(entry.session).toBe(session);
+  });
+
+  it("refuses XP without a reward identity before saving any balance", async () => {
+    User.findById.mockReturnValue(createUser());
+    await expect(applyUserProgress({ userId: "user-1", brainXp: 10, session: {} }))
+      .rejects.toThrow("reward identity");
+    expect(saveWithSession).not.toHaveBeenCalled();
+    expect(recordXpEvent).not.toHaveBeenCalled();
   });
 
   it("avoids unnecessary work when no XP, streak, or achievement updates are requested", async () => {
@@ -158,6 +168,8 @@ describe("userProgressService", () => {
     const result = await applyUserProgress({
       userId: "user-1",
       brainXp: 5,
+      source: "quiz",
+      sourceEntityId: "attempt",
       shouldUpdateStreak: true,
       session: { id: "session-1" },
     });

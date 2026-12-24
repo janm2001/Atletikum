@@ -20,6 +20,7 @@ const recordXpEvent = async ({
       source,
       amount,
       category,
+      ...(sourceEntityId && { rewardId: source + ":" + sourceEntityId }),
       sourceEntityId: sourceEntityId ? String(sourceEntityId) : null,
       description,
     },
