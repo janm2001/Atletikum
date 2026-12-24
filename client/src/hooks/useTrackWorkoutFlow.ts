@@ -101,10 +101,11 @@ export const useTrackWorkoutFlow = ({ workout, userId }: { workout: Workout; use
         clearDraft(workout._id, userId);
       }
     } catch (error) {
-      const status = isAxiosError(error) ? error.response?.status : undefined;
+      const response = isAxiosError<{ retryable?: boolean }>(error) ? error.response : undefined;
+      const status = response?.status;
       // Only a definitive rejection lets us edit the request. A lost response
       // may mean the server already committed this key and its original values.
-      if (status && status >= 400 && status < 500 && status !== 408) {
+      if (status && status >= 400 && status < 500 && status !== 408 && !response?.data?.retryable) {
         persist({ ...next, pending: null });
         if (status === 409) throw new Error(t("workout.errors.conflict"));
         if (status === 400) throw new Error(t("workout.errors.validationFailed"));
