@@ -138,10 +138,19 @@ const getResendApiKey = () => getTrimmedEnvValue("RESEND_API_KEY") || "";
 const getEmailFrom = () =>
   getTrimmedEnvValue("EMAIL_FROM") || "Atletikum <onboarding@resend.dev>";
 
+function usesDedicatedWorker() {
+  const mode = getTrimmedEnvValue("STREAK_SCHEDULER") || "default";
+  if (!["default", "worker"].includes(mode)) {
+    throw new Error("STREAK_SCHEDULER must be default or worker");
+  }
+  return mode === "worker";
+}
+
 const validateServerEnvironment = () => {
   getJwtSecret();
   getMongoUri();
   getPort();
+  usesDedicatedWorker();
 
   if (isCloudinaryStorageEnabled()) {
     getCloudinaryConfig({ required: true });
@@ -165,5 +174,6 @@ module.exports = {
   getSentryConfig,
   getTrustProxy,
   isCloudinaryStorageEnabled,
+  usesDedicatedWorker,
   validateServerEnvironment,
 };
